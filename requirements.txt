@@ -1,0 +1,81 @@
+﻿# Ultimate Crypto Trading Bot - Requirements
+# Total: 40 Advanced Modules
+
+# ============ Core Dependencies ============
+ccxt>=4.0.0                    # Exchange connectivity
+pandas>=2.0.0                  # Data manipulation
+numpy>=1.24.0                  # Numerical operations
+requests>=2.28.0               # HTTP requests
+python-dotenv>=1.0.0           # Environment variables
+cryptography>=41.0.0           # Security (Fixes Ed25519)
+
+# ============ Technical Analysis & Science ============
+ta>=0.10.0                     # Technical indicators
+# ta-lib>=0.4.24                 # Advanced TA (Removed for Windows compatibility)
+scipy>=1.10.0                  # Scientific computing
+PyWavelets>=1.4.0              # Wavelet transform
+hmmlearn>=0.3.0                # Hidden Markov Models
+arch>=5.0.0                    # GARCH volatility models
+statsmodels>=0.14.0            # Time series analysis
+
+# ============ Machine Learning ============
+scikit-learn>=1.2.0            # ML algorithms (RandomForest, GradientBoosting)
+transformers>=4.30.0           # FinBERT sentiment analysis
+torch>=2.0.0                   # PyTorch for transformers
+# tensorflow>=2.13.0             # LSTM AI prediction (Recommended: install manually if needed)
+
+# ============ Blockchain/Web3 ============
+web3>=6.0.0                    # Smart contract trading
+eth-account>=0.9.0             # Ethereum accounts
+
+# ============ Database ============
+sqlalchemy>=2.0.0              # Database ORM
+
+# ============ Telegram Bot ============
+python-telegram-bot>=20.0      # Telegram integration
+
+# ============ Voice Alerts ============
+pyttsx3>=2.90                  # Text-to-speech (offline)
+# gTTS>=2.3.0                    # Google TTS (online, optional) - Removed for compatibility
+# playsound>=1.3.0               # Audio playback - Removed for compatibility
+
+# ============ Web Dashboard ============
+streamlit>=1.25.0              # Web dashboard (main)
+flask>=2.3.0                   # Alternative web server
+
+# ============ Data Visualization ============
+plotly>=5.15.0                 # Interactive charts
+matplotlib>=3.7.0              # Static charts
+
+# ============ Async & Threading ============
+aiohttp>=3.8.0                 # Async HTTP
+websockets>=11.0               # WebSocket connections
+
+# ============ Utilities ============
+schedule>=1.2.0                # Task scheduling
+python-dateutil>=2.8.0         # Date utilities
+pytz>=2023.3                   # Timezone handling
+pynput>=1.7.6                  # Keyboard listener (kill switch)
+
+# ============ Windows-Specific (Optional) ============
+pywin32>=306                 # Windows COM for SAPI voice (Windows only)
+
+# ============ Dev/Testing ============
+pytest>=7.0.0                  # Testing framework
+black>=23.0.0                  # Code formatting
+flake8>=6.0.0                  # Linting
+
+# ============ Installation Notes ============
+# 
+# Basic install:
+#   pip install -r requirements.txt
+#
+# For TA-Lib (Windows):
+#   Download wheel from https://www.lfd.uci.edu/~gohlke/pythonlibs/#ta-lib
+#   pip install TA_Lib‑0.4.24‑cp311‑cp311‑win_amd64.whl
+#
+# For PyTorch with GPU:
+#   pip install torch --index-url https://download.pytorch.org/whl/cu118
+#
+# For voice alerts on Windows:
+#   pip install pywin32

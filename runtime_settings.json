@@ -1,0 +1,15 @@
+{
+  "signal_threshold": 6.0,
+  "strategy_mtf_filter": false,
+  "active_mode": "Day Trading",
+  "timeframe": "1h",
+  "last_updated": 1771566815.514821,
+  "paper_balance": 10000.0,
+  "risk_per_trade": 100.0,
+  "auto_scan_top_symbols": true,
+  "scan_limit": 200,
+  "scan_min_price": 0.0,
+  "scan_max_price": 1000000.0,
+  "min_confluence": 2,
+  "quote_currency": "USDT"
+}

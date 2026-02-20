@@ -1,0 +1,219 @@
+"""
+Pairs Trading / Statistical Arbitrage
+Trade correlated pairs for mean reversion.
+"""
+import numpy as np
+import pandas as pd
+from datetime import datetime
+from typing import List, Tuple
+
+
+class PairsTrader:
+    """
+    Statistical arbitrage through pairs trading.
+    Features:
+    - Cointegration testing
+    - Spread trading
+    - Mean reversion signals
+    """
+    
+    def __init__(self, exchange=None):
+        self.exchange = exchange
+        
+        # Active pairs
+        self.pairs: List[dict] = []
+        
+        # Trade history
+        self.trades: List[dict] = []
+        
+        # Settings
+        self.zscore_entry = 2.0     # Enter at 2 std deviations
+        self.zscore_exit = 0.5     # Exit at 0.5 std
+        self.lookback = 60         # 60 periods for calculations
+    
+    def find_cointegrated_pairs(self, symbols: List[str], 
+                                 min_correlation: float = 0.7) -> List[dict]:
+        """
+        Find pairs with high correlation/cointegration.
+        """
+        pairs = []
+        
+        # Get price data for all symbols
+        prices = {}
+        for symbol in symbols:
+            try:
+                df = self.exchange.fetch_ohlcv(symbol, '1h', 100)
+                prices[symbol] = df['close'].values
+            except:
+                continue
+        
+        # Test all combinations
+        tested_symbols = list(prices.keys())
+        
+        for i, sym1 in enumerate(tested_symbols):
+            for sym2 in tested_symbols[i+1:]:
+                # Calculate correlation
+                if len(prices[sym1]) != len(prices[sym2]):
+                    continue
+                
+                corr = np.corrcoef(prices[sym1], prices[sym2])[0, 1]
+                
+                if abs(corr) >= min_correlation:
+                    pairs.append({
+                        'pair': f"{sym1}/{sym2}",
+                        'symbol1': sym1,
+                        'symbol2': sym2,
+                        'correlation': round(corr, 4),
+                        'cointegrated': self._test_cointegration(prices[sym1], prices[sym2])
+                    })
+        
+        return sorted(pairs, key=lambda x: abs(x['correlation']), reverse=True)
+    
+    def _test_cointegration(self, series1: np.ndarray, series2: np.ndarray) -> bool:
+        """
+        Simple cointegration test using spread stationarity.
+        """
+        try:
+            # Calculate spread
+            ratio = series1 / series2
+            spread = ratio - np.mean(ratio)
+            
+            # Check if spread mean-reverts (simplified ADF)
+            # If variance is stable, likely cointegrated
+            first_half_var = np.var(spread[:len(spread)//2])
+            second_half_var = np.var(spread[len(spread)//2:])
+            
+            variance_ratio = max(first_half_var, second_half_var) / min(first_half_var, second_half_var)
+            
+            return variance_ratio < 2  # Variance should be stable
+            
+        except:
+            return False
+    
+    def calculate_spread(self, symbol1: str, symbol2: str) -> dict:
+        """
+        Calculate current spread and z-score.
+        """
+        try:
+            df1 = self.exchange.fetch_ohlcv(symbol1, '1h', self.lookback)
+            df2 = self.exchange.fetch_ohlcv(symbol2, '1h', self.lookback)
+            
+            if len(df1) < self.lookback or len(df2) < self.lookback:
+                return {'error': 'Insufficient data'}
+            
+            prices1 = df1['close'].values
+            prices2 = df2['close'].values
+            
+            # Calculate ratio spread
+            ratio = prices1 / prices2
+            spread = ratio - np.mean(ratio)
+            
+            current_spread = spread[-1]
+            spread_std = np.std(spread)
+            zscore = current_spread / spread_std if spread_std > 0 else 0
+            
+            return {
+                'pair': f"{symbol1}/{symbol2}",
+                'current_ratio': round(ratio[-1], 6),
+                'mean_ratio': round(np.mean(ratio), 6),
+                'spread': round(current_spread, 6),
+                'zscore': round(zscore, 2),
+                'signal': self._get_signal(zscore)
+            }
+            
+        except Exception as e:
+            return {'error': str(e)}
+    
+    def _get_signal(self, zscore: float) -> str:
+        """
+        Get trading signal from z-score.
+        """
+        if zscore > self.zscore_entry:
+            return 'SHORT_SPREAD'  # Sell symbol1, buy symbol2
+        elif zscore < -self.zscore_entry:
+            return 'LONG_SPREAD'   # Buy symbol1, sell symbol2
+        elif abs(zscore) < self.zscore_exit:
+            return 'EXIT'
+        else:
+            return 'HOLD'
+    
+    def add_pair(self, symbol1: str, symbol2: str):
+        """
+        Add a pair to monitor.
+        """
+        pair_id = f"{symbol1}_{symbol2}"
+        
+        self.pairs.append({
+            'id': pair_id,
+            'symbol1': symbol1,
+            'symbol2': symbol2,
+            'position': None,
+            'added': datetime.now().isoformat()
+        })
+    
+    def execute_spread_trade(self, symbol1: str, symbol2: str, 
+                             direction: str, amount_usd: float) -> dict:
+        """
+        Execute a spread trade.
+        direction: 'LONG_SPREAD' or 'SHORT_SPREAD'
+        """
+        try:
+            ticker1 = self.exchange.exchange.fetch_ticker(symbol1)
+            ticker2 = self.exchange.exchange.fetch_ticker(symbol2)
+            
+            price1 = ticker1['last']
+            price2 = ticker2['last']
+            
+            # Split amount equally
+            amount1 = (amount_usd / 2) / price1
+            amount2 = (amount_usd / 2) / price2
+            
+            if direction == 'LONG_SPREAD':
+                # Buy symbol1, sell symbol2
+                order1 = self.exchange.exchange.create_market_order(symbol1, 'buy', amount1)
+                order2 = self.exchange.exchange.create_market_order(symbol2, 'sell', amount2)
+                
+            elif direction == 'SHORT_SPREAD':
+                # Sell symbol1, buy symbol2
+                order1 = self.exchange.exchange.create_market_order(symbol1, 'sell', amount1)
+                order2 = self.exchange.exchange.create_market_order(symbol2, 'buy', amount2)
+            
+            trade = {
+                'pair': f"{symbol1}/{symbol2}",
+                'direction': direction,
+                'amount_usd': amount_usd,
+                'order1': order1.get('id'),
+                'order2': order2.get('id'),
+                'time': datetime.now().isoformat()
+            }
+            
+            self.trades.append(trade)
+            
+            return {'success': True, 'trade': trade}
+            
+        except Exception as e:
+            return {'error': str(e)}
+    
+    def get_all_signals(self) -> List[dict]:
+        """
+        Get signals for all monitored pairs.
+        """
+        signals = []
+        
+        for pair in self.pairs:
+            spread = self.calculate_spread(pair['symbol1'], pair['symbol2'])
+            if 'error' not in spread:
+                signals.append(spread)
+        
+        return signals
+    
+    def get_best_opportunities(self) -> List[dict]:
+        """
+        Get best trading opportunities (highest z-scores).
+        """
+        signals = self.get_all_signals()
+        
+        # Filter for actionable signals
+        opportunities = [s for s in signals if s['signal'] in ['LONG_SPREAD', 'SHORT_SPREAD']]
+        
+        return sorted(opportunities, key=lambda x: abs(x['zscore']), reverse=True)

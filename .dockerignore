@@ -1,0 +1,41 @@
+# Dependencies
+node_modules/
+frontend/node_modules/
+__pycache__/
+src/__pycache__/
+
+# Secrets & keys
+.env
+*.pem
+binance_key.pem
+
+# Local data
+*.db
+*.log
+logs/
+models/
+bot.log
+api_debug.log
+api_alive.txt
+heartbeat.lock
+
+# Build artifacts
+dist/
+frontend/dist/
+*.egg-info/
+
+# Dev files
+tests/
+scripts/
+*.bat
+*.md
+.git/
+.gitignore
+debug_trades.py
+diagnose_scores.py
+quick_diagnose.py
+clean_env.py
+reset_db.py
+run_backtest.py
+test_*.py
+watchdog.py

@@ -1,0 +1,55 @@
+# Wise Profit Cloud Requirements (Railway.app)
+# Stripped of heavy ML libs (PyTorch, transformers) and Windows-only deps
+# to fit within free tier RAM limits (~512MB)
+
+# ============ Core Dependencies ============
+ccxt>=4.0.0
+pandas>=2.0.0
+numpy>=1.24.0
+requests>=2.28.0
+python-dotenv>=1.0.0
+cryptography>=41.0.0
+
+# ============ Technical Analysis & Science ============
+ta>=0.10.0
+scipy>=1.10.0
+PyWavelets>=1.4.0
+hmmlearn>=0.3.0
+arch>=5.0.0
+statsmodels>=0.14.0
+
+# ============ Machine Learning (Lightweight only) ============
+scikit-learn>=1.2.0
+# transformers — EXCLUDED (too heavy for free tier, FinBERT fallback exists)
+# torch — EXCLUDED (too heavy for free tier)
+
+# ============ Database ============
+sqlalchemy>=2.0.0
+
+# ============ Web Dashboard ============
+flask>=2.3.0
+flask-cors>=4.0.0
+gunicorn>=21.2.0
+
+# ============ Data Visualization ============
+plotly>=5.15.0
+matplotlib>=3.7.0
+
+# ============ Async & Threading ============
+aiohttp>=3.8.0
+websockets>=11.0
+
+# ============ Utilities ============
+schedule>=1.2.0
+python-dateutil>=2.8.0
+pytz>=2023.3
+
+# ============ EXCLUDED for Cloud ============
+# torch — Too heavy (~2GB)
+# transformers — Requires torch
+# web3 — Not needed for CEX trading
+# pywin32 — Windows only
+# pyttsx3 — Windows voice (no speakers in cloud)
+# pynput — Keyboard listener (no keyboard in cloud)
+# streamlit — Not used (Flask serves dashboard)
+# black, flake8, pytest — Dev tools not needed in prod

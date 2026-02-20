@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Node
+node_modules/
+frontend/dist/
+
+# Environment & Secrets
+.env
+*.pem
+binance_key.pem
+
+# Database & Logs
+*.db
+*.log
+logs/
+bot.log
+api_debug.log
+api_alive.txt
+heartbeat.lock
+
+# Models (generated at runtime)
+models/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Distribution
+dist/
+
+# Test & Debug scripts (optional, remove if you want them in repo)
+# debug_trades.py
+# diagnose_scores.py
+# quick_diagnose.py
