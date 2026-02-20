@@ -4,7 +4,10 @@ Uses transformer-based models for crypto-specific sentiment analysis.
 """
 import requests
 from datetime import datetime, timedelta
-from transformers import pipeline
+try:
+    from transformers import pipeline
+except ImportError:
+    pipeline = None
 from src.config import CRYPTOPANIC_API_KEY
 
 
@@ -21,6 +24,8 @@ class AdvancedSentimentAnalyzer:
         # Initialize transformer pipeline
         # Using FinBERT for financial sentiment
         try:
+            if pipeline is None:
+                raise ImportError("transformers not installed")
             self.sentiment_model = pipeline(
                 "sentiment-analysis",
                 model="ProsusAI/finbert",
