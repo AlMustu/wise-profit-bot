@@ -26,12 +26,10 @@ WORKDIR /app
 COPY requirements-cloud.txt ./
 RUN pip install --no-cache-dir -r requirements-cloud.txt
 
-# Copy backend source
-COPY src/ ./src/
-COPY api_server.py ./
-COPY runtime_settings.json ./
+# Copy entire project (respects .dockerignore)
+COPY . .
 
-# Copy built React frontend into static folder
+# Override with built React frontend
 COPY --from=frontend-build /app/frontend/dist ./frontend/dist
 
 # Create necessary directories
@@ -42,14 +40,13 @@ ENV PORT=5000
 ENV DRY_RUN_MODE=true
 ENV PYTHONUNBUFFERED=1
 
-# Health check
-HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
-    CMD python -c "import requests; requests.get('http://localhost:${PORT}/api/health', timeout=5)" || exit 1
+# Expose port
+EXPOSE ${PORT}
 
 # Start with gunicorn for production stability
-CMD gunicorn api_server:app \
+CMD exec gunicorn api_server:app \
     --bind 0.0.0.0:${PORT} \
-    --workers 2 \
+    --workers 1 \
     --threads 4 \
     --timeout 120 \
     --access-logfile - \

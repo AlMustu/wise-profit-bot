@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 # Serve React frontend from built static files (for cloud deployment)
 _frontend_dist = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'frontend', 'dist')
-app = Flask(__name__, static_folder=_frontend_dist, static_url_path='')
+app = Flask(__name__)
 CORS(app)  # Enable CORS for React frontend
 
 # ============ INITIALIZE BOT (LAZY) ============
