@@ -319,12 +319,17 @@ class BotEngine:
         # Enable trading flag
         self.trading_enabled = True
         
-        # Start autonomous features
-        self.self_healing.start_watchdog()
-        self.mobile_dashboard.start()
-        self.dca.start()
-        self.kill_switch.activate()
-        self.exchange_health.start_monitoring()
+        # Start autonomous features (skip in cloud/gunicorn — these conflict)
+        import os
+        is_cloud = os.environ.get('RAILWAY_ENVIRONMENT') or os.environ.get('DYNO') or os.environ.get('RENDER')
+        if not is_cloud:
+            self.self_healing.start_watchdog()
+            self.mobile_dashboard.start()
+            self.dca.start()
+            self.kill_switch.activate()
+            self.exchange_health.start_monitoring()
+        else:
+            print("[BOT] Cloud mode: skipping auto-start features (watchdog, mobile dashboard, DCA, kill switch)")
         
         print("[BOT] CENTURY BUILD COMPLETE: All 100 modules initialized!")
     

@@ -39,6 +39,7 @@ RUN mkdir -p models logs
 ENV PORT=5000
 ENV DRY_RUN_MODE=true
 ENV USE_WEBSOCKETS=false
+ENV RAILWAY_ENVIRONMENT=production
 ENV PYTHONUNBUFFERED=1
 
 # Expose port
