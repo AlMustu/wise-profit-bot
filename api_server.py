@@ -24,16 +24,22 @@ _exchange_mgr = None
 _db = None
 _macro_cache = {'data': None, 'timestamp': 0}
 _price_cache = {'prices': {}, 'timestamp': 0}
+_bot_init_failed_at = 0
 
 def get_bot():
-    global _bot
+    global _bot, _bot_init_failed_at
     if _bot is None:
+        import time as _time
+        # Don't retry for 30 seconds after a failure
+        if _time.time() - _bot_init_failed_at < 30:
+            return None
         try:
             from src.bot import BotEngine
             _bot = BotEngine()
         except Exception as e:
             print(f"[API] Bot init error: {e}")
             _bot = None
+            _bot_init_failed_at = _time.time()
     return _bot
 
 def get_exchange():

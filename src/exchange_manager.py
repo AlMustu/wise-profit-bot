@@ -40,9 +40,21 @@ class ExchangeManager:
                     exchange_params['secret'] = secret_key
             
             self.exchange = exchange_class(exchange_params)
+            
+            # Cloud/Railway: Use sandbox (testnet) if configured
+            use_sandbox = os.environ.get('USE_SANDBOX', '').lower() in ('true', '1', 'yes')
+            if use_sandbox:
+                self.exchange.set_sandbox_mode(True)
+                print(f"[Exchange] Sandbox/testnet mode enabled for {self.exchange_id}")
+                
         except AttributeError:
             raise ValueError(f"Exchange {self.exchange_id} not supported by ccxt")
-            
+        except Exception as e:
+            print(f"[Exchange] Init warning (will retry on first API call): {e}")
+            # Still create a basic exchange object so the bot can start
+            exchange_class = getattr(ccxt, self.exchange_id)
+            self.exchange = exchange_class({'enableRateLimit': True})
+        
         self.ws_manager = None  # WebSocket Manager for real-time prices
 
     def reconnect(self):
