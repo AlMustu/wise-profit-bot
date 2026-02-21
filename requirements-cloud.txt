@@ -12,6 +12,7 @@ cryptography>=41.0.0
 
 # ============ Technical Analysis & Science ============
 ta>=0.10.0
+pandas_ta>=0.3.14b
 scipy>=1.10.0
 PyWavelets>=1.4.0
 hmmlearn>=0.3.0
