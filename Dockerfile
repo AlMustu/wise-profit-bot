@@ -38,6 +38,7 @@ RUN mkdir -p models logs
 # Environment defaults (can be overridden in Railway dashboard)
 ENV PORT=5000
 ENV DRY_RUN_MODE=true
+ENV USE_WEBSOCKETS=false
 ENV PYTHONUNBUFFERED=1
 
 # Expose port
