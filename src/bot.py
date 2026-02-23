@@ -953,6 +953,13 @@ class BotEngine:
         except Exception:
             pass
         
+        # ============ MINIMUM POSITION SIZE FLOOR ============
+        # After all multipliers, enforce a floor so trades don't get crushed to dust
+        MIN_TRADE_USD = 5.0
+        if position_size_usd < MIN_TRADE_USD and position_size_usd > 0:
+            print(f"[📐 SIZE FLOOR] ${position_size_usd:.2f} below minimum → raised to ${MIN_TRADE_USD:.2f}")
+            position_size_usd = MIN_TRADE_USD
+        
         # ============ BALANCE CHECK ============
         if DRY_RUN_MODE:
             total_paper_balance = float(get_setting('paper_balance', PAPER_BALANCE))
