@@ -204,7 +204,7 @@ class BotEngine:
         # ============ BATCH 2: Intelligence (10 modules) ============
         self.rebalancer = PortfolioRebalancer(self.exchange)
         self.liquidation = LiquidationAnalyzer()
-        self.whale_tracker = WhaleTracker()
+        self.whale_tracker = WhaleTracker(self.exchange)
         self.social_sentiment = SocialSentimentAnalyzer()
         self.event_calendar = EventCalendar()
         self.gas_optimizer = GasOptimizer()
