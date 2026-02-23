@@ -1245,6 +1245,9 @@ class BotEngine:
         """
         Triggers risk management (Trailing Stop) for the symbol.
         """
+        from src.config import DRY_RUN_MODE
+        if DRY_RUN_MODE:
+            return  # Paper trades don't have real exchange orders
         if current_price and current_price > 0:
             self.rm.manage_orders(symbol, current_price)
 
