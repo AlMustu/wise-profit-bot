@@ -1,4 +1,9 @@
 import React, { useState, useEffect } from 'react';
+import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import ProtectedRoute from './components/ProtectedRoute';
+import LandingPage from './pages/LandingPage';
+import LoginPage from './pages/LoginPage';
 import Sidebar from './components/Sidebar';
 import Header from './components/Header';
 import CommandCenter from './pages/CommandCenter';
@@ -10,16 +15,18 @@ import TradeFeed from './pages/TradeFeed';
 import Settings from './pages/Settings';
 import BacktestEngine from './pages/BacktestEngine';
 
-function App() {
+function Dashboard() {
     const [activePage, setActivePage] = useState('command-center');
     const [stats, setStats] = useState(null);
     const [isOnline, setIsOnline] = useState(true);
+    const { getToken } = useAuth();
 
-    // Fetch stats on mount and every 30 seconds
     useEffect(() => {
         const fetchStats = async () => {
             try {
-                const response = await fetch('/api/stats');
+                const token = await getToken();
+                const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
+                const response = await fetch('/api/stats', { headers });
                 if (response.ok) {
                     const data = await response.json();
                     setStats(data);
@@ -28,7 +35,6 @@ function App() {
             } catch (error) {
                 console.error('API Error:', error);
                 setIsOnline(false);
-                // Use mock stats when offline
                 setStats({
                     total_pnl: 12847.53,
                     daily_pnl: 523.12,
@@ -48,26 +54,16 @@ function App() {
 
     const renderPage = () => {
         switch (activePage) {
-            case 'command-center':
-                return <CommandCenter stats={stats} />;
-            case 'module-health':
-                return <ModuleHealth />;
-            case 'macro-monitor':
-                return <MacroMonitor />;
-            case 'quant-models':
-                return <QuantModels />;
-            case 'ai-brain':
-                return <AIBrain />;
-            case 'trade-feed':
-                return <TradeFeed />;
-            case 'settings':
-                return <Settings />;
-            case 'backtest-engine':
-                return <BacktestEngine />;
-            case 'api-management':
-                return <Settings />;
-            default:
-                return <CommandCenter stats={stats} />;
+            case 'command-center': return <CommandCenter stats={stats} />;
+            case 'module-health': return <ModuleHealth />;
+            case 'macro-monitor': return <MacroMonitor />;
+            case 'quant-models': return <QuantModels />;
+            case 'ai-brain': return <AIBrain />;
+            case 'trade-feed': return <TradeFeed />;
+            case 'settings': return <Settings />;
+            case 'backtest-engine': return <BacktestEngine />;
+            case 'api-management': return <Settings />;
+            default: return <CommandCenter stats={stats} />;
         }
     };
 
@@ -84,6 +80,54 @@ function App() {
                 {renderPage()}
             </main>
         </div>
+    );
+}
+
+function AppRoutes() {
+    const { isAuthenticated, loading } = useAuth();
+
+    if (loading) {
+        return (
+            <div className="auth-loading">
+                <div className="loading-spinner" />
+                <p>Initializing Aladdin...</p>
+            </div>
+        );
+    }
+
+    return (
+        <Routes>
+            {/* Public Routes */}
+            <Route path="/" element={
+                isAuthenticated ? <Navigate to="/dashboard" replace /> : <LandingPage />
+            } />
+            <Route path="/login" element={
+                isAuthenticated ? <Navigate to="/dashboard" replace /> : <LoginPage />
+            } />
+
+            {/* Demo Route (accessible without login) */}
+            <Route path="/demo" element={<Dashboard />} />
+
+            {/* Protected Routes */}
+            <Route path="/dashboard" element={
+                <ProtectedRoute>
+                    <Dashboard />
+                </ProtectedRoute>
+            } />
+
+            {/* Catch-all redirect */}
+            <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+    );
+}
+
+function App() {
+    return (
+        <Router>
+            <AuthProvider>
+                <AppRoutes />
+            </AuthProvider>
+        </Router>
     );
 }
 

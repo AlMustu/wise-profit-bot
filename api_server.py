@@ -2,7 +2,7 @@
 ALADDIN API Server
 Flask backend providing data to the React dashboard.
 """
-from flask import Flask, jsonify, request, send_from_directory
+from flask import Flask, jsonify, request, send_from_directory, g
 from flask_cors import CORS
 from datetime import datetime, timedelta
 import sys
@@ -12,6 +12,27 @@ import random
 
 # Add project root to path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+# Auth middleware
+try:
+    from src.auth_middleware import login_required, optional_auth, get_current_user
+    from src.user_manager import UserManager
+    _user_mgr = UserManager()
+    print("[API] ✅ Auth middleware loaded")
+except Exception as e:
+    print(f"[API] ⚠️ Auth not available: {e}")
+    _user_mgr = None
+    # Create no-op decorators
+    def login_required(f):
+        import functools
+        @functools.wraps(f)
+        def wrapper(*args, **kwargs):
+            g.current_user = {'uid': 'dev-user', 'email': 'dev@localhost', 'tier': 'premium'}
+            return f(*args, **kwargs)
+        return wrapper
+    optional_auth = login_required
+    def get_current_user():
+        return getattr(g, 'current_user', None)
 
 # Serve React frontend from built static files (for cloud deployment)
 _frontend_dist = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'frontend', 'dist')
@@ -1427,6 +1448,115 @@ def run_walk_forward():
     except Exception as e:
         import traceback
         return jsonify({'error': str(e), 'traceback': traceback.format_exc()}), 500
+
+
+# ============== AUTH & USER ENDPOINTS ==============
+
+@app.route('/api/auth/profile', methods=['GET'])
+@login_required
+def get_profile():
+    """Get current user profile."""
+    user = get_current_user()
+    if not user:
+        return jsonify({'error': 'Not authenticated'}), 401
+
+    if _user_mgr:
+        db_user = _user_mgr.get_user(user['uid'])
+        if db_user:
+            return jsonify(db_user)
+
+    return jsonify(user)
+
+
+@app.route('/api/auth/login', methods=['POST'])
+@login_required
+def handle_login():
+    """Called after Firebase auth. Creates/updates user in our DB."""
+    user = get_current_user()
+    if not user or not _user_mgr:
+        return jsonify({'error': 'Auth not available'}), 500
+
+    data = request.json or {}
+    db_user = _user_mgr.create_or_update_user(
+        uid=user['uid'],
+        email=user.get('email', ''),
+        display_name=data.get('displayName', user.get('name', '')),
+        photo_url=data.get('photoURL', user.get('picture', '')),
+        provider=data.get('provider', 'email')
+    )
+    return jsonify(db_user)
+
+
+@app.route('/api/auth/api-keys', methods=['GET'])
+@login_required
+def get_api_keys_status():
+    """Check if user has API keys configured."""
+    user = get_current_user()
+    if not _user_mgr:
+        return jsonify({'has_keys': False})
+
+    has_keys = _user_mgr.has_api_keys(user['uid'])
+    return jsonify({'has_keys': has_keys})
+
+
+@app.route('/api/auth/api-keys', methods=['POST'])
+@login_required
+def save_api_keys():
+    """Save user's exchange API keys (encrypted)."""
+    user = get_current_user()
+    if not _user_mgr:
+        return jsonify({'error': 'User management not available'}), 500
+
+    data = request.json or {}
+    api_key = data.get('apiKey', '')
+    api_secret = data.get('apiSecret', '')
+    exchange = data.get('exchange', 'binance')
+    passphrase = data.get('passphrase')
+    is_testnet = data.get('isTestnet', False)
+
+    if not api_key or not api_secret:
+        return jsonify({'error': 'API key and secret are required'}), 400
+
+    _user_mgr.save_api_keys(
+        uid=user['uid'],
+        exchange=exchange,
+        api_key=api_key,
+        api_secret=api_secret,
+        passphrase=passphrase,
+        is_testnet=is_testnet
+    )
+    return jsonify({'success': True, 'message': 'API keys saved securely'})
+
+
+@app.route('/api/auth/api-keys', methods=['DELETE'])
+@login_required
+def delete_api_keys():
+    """Delete user's exchange API keys."""
+    user = get_current_user()
+    if not _user_mgr:
+        return jsonify({'error': 'User management not available'}), 500
+
+    exchange = request.args.get('exchange', 'binance')
+    _user_mgr.delete_api_keys(user['uid'], exchange)
+    return jsonify({'success': True})
+
+
+@app.route('/api/auth/tier', methods=['GET'])
+@login_required
+def get_tier_info():
+    """Get user's tier and allowed pairs."""
+    user = get_current_user()
+    if not _user_mgr:
+        return jsonify({'tier': 'premium', 'allowed_pairs': None})
+
+    db_user = _user_mgr.get_user(user['uid'])
+    allowed = _user_mgr.get_allowed_pairs(user['uid'])
+
+    return jsonify({
+        'tier': db_user.get('tier', 'free') if db_user else 'free',
+        'allowed_pairs': allowed,
+        'is_premium': allowed is None
+    })
 
 
 # ============== SERVE REACT FRONTEND ==============
