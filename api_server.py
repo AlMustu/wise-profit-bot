@@ -25,9 +25,10 @@ _db = None
 _macro_cache = {'data': None, 'timestamp': 0}
 _price_cache = {'prices': {}, 'timestamp': 0}
 _bot_init_failed_at = 0
+_trading_thread = None
 
 def get_bot():
-    global _bot, _bot_init_failed_at
+    global _bot, _bot_init_failed_at, _trading_thread
     if _bot is None:
         import time as _time
         # Don't retry for 30 seconds after a failure
@@ -36,6 +37,20 @@ def get_bot():
         try:
             from src.bot import BotEngine
             _bot = BotEngine()
+            
+            # Start the trading loop in a background thread
+            # (On desktop, main.py calls bot.run() directly.
+            #  On Railway, api_server.py is the entry point,
+            #  so we need to start the loop here.)
+            if _trading_thread is None:
+                import threading
+                _trading_thread = threading.Thread(
+                    target=_bot.run, 
+                    name="TradingLoop",
+                    daemon=True
+                )
+                _trading_thread.start()
+                print("[API] Trading loop started in background thread")
         except Exception as e:
             print(f"[API] Bot init error: {e}")
             _bot = None
