@@ -75,44 +75,43 @@ _frontend_dist = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'front
 app = Flask(__name__)
 CORS(app)  # Enable CORS for React frontend
 
-# ============ INITIALIZE BOT (LAZY) ============
-_bot = None
+# ============ INITIALIZE BOT MANAGER ============
 _exchange_mgr = None
 _db = None
 _macro_cache = {'data': None, 'timestamp': 0}
 _price_cache = {'prices': {}, 'timestamp': 0}
-_bot_init_failed_at = 0
-_trading_thread = None
+
+from src.bot_manager import BotManager
+_bot_manager = BotManager()
 
 def get_bot():
-    global _bot, _bot_init_failed_at, _trading_thread
-    if _bot is None:
-        import time as _time
-        # Don't retry for 30 seconds after a failure
-        if _time.time() - _bot_init_failed_at < 30:
-            return None
-        try:
-            from src.bot import BotEngine
-            _bot = BotEngine()
-            
-            # Start the trading loop in a background thread
-            # (On desktop, main.py calls bot.run() directly.
-            #  On Railway, api_server.py is the entry point,
-            #  so we need to start the loop here.)
-            if _trading_thread is None:
-                import threading
-                _trading_thread = threading.Thread(
-                    target=_bot.run, 
-                    name="TradingLoop",
-                    daemon=True
-                )
-                _trading_thread.start()
-                print("[API] Trading loop started in background thread")
-        except Exception as e:
-            print(f"[API] Bot init error: {e}")
-            _bot = None
-            _bot_init_failed_at = _time.time()
-    return _bot
+    """
+    Get the bot instance for the current authenticated user.
+    If no user is authenticated, returns None.
+    If the user has an active bot, returns it.
+    If the user doesn't have an active bot, starts one based on their tier.
+    """
+    user = get_current_user()
+    if not user:
+        return None
+        
+    uid = user.get('uid')
+    
+    # Try to get existing bot
+    bot = _bot_manager.get_bot(uid)
+    if bot:
+        return bot
+        
+    # If no bot exists but user is authenticated, start one with their permissions
+    tier = 'free'
+    allowed_pairs = ['BTC/USDT', 'ETH/USDT']
+    
+    if _user_mgr:
+        limits = _user_mgr.get_tier_limits(uid)
+        tier = limits['tier']
+        allowed_pairs = limits['allowed_pairs']
+        
+    return _bot_manager.start_bot(uid, tier=tier, allowed_pairs=allowed_pairs)
 
 def get_exchange():
     """Get cached ExchangeManager instance."""
@@ -170,6 +169,58 @@ def health_check():
         "timestamp": str(datetime.now()),
         "version": "DEBUG-VERIFIER-5140-GHOST-BUSTER"
     })
+
+# ============ BOT CONTROL ROUTES ============
+
+@app.route('/api/bot/status', methods=['GET'])
+@login_required
+def bot_status_endpoint():
+    user = get_current_user()
+    if not user:
+        return jsonify({'error': 'Unauthorized'}), 401
+    
+    uid = user['uid']
+    bot = _bot_manager.get_bot(uid)
+    
+    return jsonify({
+        'status': 'online' if bot else 'offline',
+        'active_bots': _bot_manager.get_active_bot_count()
+    })
+
+@app.route('/api/bot/start', methods=['POST'])
+@login_required
+def start_bot_endpoint():
+    user = get_current_user()
+    if not user:
+        return jsonify({'error': 'Unauthorized'}), 401
+        
+    uid = user['uid']
+    
+    tier = 'free'
+    allowed_pairs = ['BTC/USDT', 'ETH/USDT']
+    if _user_mgr:
+        limits = _user_mgr.get_tier_limits(uid)
+        tier = limits['tier']
+        allowed_pairs = limits['allowed_pairs']
+        
+    bot = _bot_manager.start_bot(uid, tier=tier, allowed_pairs=allowed_pairs)
+    if bot:
+        return jsonify({'status': 'success', 'message': 'Bot started successfully'})
+    return jsonify({'error': 'Failed to start bot'}), 500
+
+@app.route('/api/bot/stop', methods=['POST'])
+@login_required
+def stop_bot_endpoint():
+    user = get_current_user()
+    if not user:
+        return jsonify({'error': 'Unauthorized'}), 401
+        
+    uid = user['uid']
+    success = _bot_manager.stop_bot(uid)
+    
+    if success:
+        return jsonify({'status': 'success', 'message': 'Bot stopped successfully'})
+    return jsonify({'error': 'Bot was not running'}), 400
 
 
 

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { useAuth } from '../context/AuthContext';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, AreaChart, Area, PieChart, Pie, Cell } from 'recharts';
 
 function CommandCenter({ stats }) {
@@ -11,6 +12,7 @@ function CommandCenter({ stats }) {
     const [isLive, setIsLive] = useState(true);
     const [killing, setKilling] = useState(false);
     const refreshInterval = useRef(null);
+    const { getToken } = useAuth();
 
     // Manual Scan State
     const [scanSymbol, setScanSymbol] = useState("");
@@ -97,7 +99,17 @@ function CommandCenter({ stats }) {
                     });
                 }
 
-                setIsLive(true);
+                // Fetch bot status
+                const token = await getToken();
+                const headers = token ? { 'Authorization': `Bearer ${token}` } : {};
+
+                const statusRes = await fetch('/api/bot/status', { headers });
+                if (statusRes.ok) {
+                    const statusData = await statusRes.json();
+                    setIsLive(statusData.status === 'online');
+                } else {
+                    setIsLive(false);
+                }
             } catch (err) {
                 console.error("Fetch error:", err);
                 setIsLive(false);
@@ -177,26 +189,44 @@ function CommandCenter({ stats }) {
             });
     };
 
-    // Emergency Kill Switch handler
-    const handleKillAllTrades = async () => {
-        if (!window.confirm('\ud83d\uded1 EMERGENCY KILL SWITCH\n\nThis will CLOSE ALL open trades at current market prices.\n\nAre you absolutely sure?')) {
-            return;
-        }
-        if (!window.confirm('\u26a0\ufe0f FINAL CONFIRMATION\n\nThis action cannot be undone. All open positions will be liquidated immediately.\n\nProceed?')) {
-            return;
-        }
-
+    // Bot Control Handlers
+    const handleStartBot = async () => {
         setKilling(true);
         try {
-            const response = await fetch('/api/kill-all-trades', { method: 'POST' });
-            const data = await response.json();
-            if (data.success) {
-                alert(`\ud83d\uded1 Kill Switch Executed\n\nClosed ${data.closed_count} trades\nTotal PnL: $${data.total_pnl?.toFixed(2)}`);
+            const token = await getToken();
+            const res = await fetch('/api/bot/start', {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            const data = await res.json();
+            if (res.ok) {
+                setIsLive(true);
             } else {
-                alert('\u274c Kill switch failed: ' + (data.error || 'Unknown error'));
+                alert('Failed to start bot: ' + (data.error || 'Unknown error'));
             }
         } catch (err) {
-            alert('\u274c Error: ' + err.message);
+            alert('Error starting bot: ' + err.message);
+        } finally {
+            setKilling(false);
+        }
+    };
+
+    const handleStopBot = async () => {
+        setKilling(true);
+        try {
+            const token = await getToken();
+            const res = await fetch('/api/bot/stop', {
+                method: 'POST',
+                headers: { 'Authorization': `Bearer ${token}` }
+            });
+            const data = await res.json();
+            if (res.ok) {
+                setIsLive(false);
+            } else {
+                alert('Failed to stop bot: ' + (data.error || 'Unknown error'));
+            }
+        } catch (err) {
+            alert('Error stopping bot: ' + err.message);
         } finally {
             setKilling(false);
         }
@@ -223,6 +253,36 @@ function CommandCenter({ stats }) {
                 </div>
 
                 <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+                    {/* Bot Controls */}
+                    {isLive ? (
+                        <button
+                            className="btn"
+                            style={{
+                                background: 'rgba(255, 71, 87, 0.1)',
+                                color: '#ff4757',
+                                border: '1px solid rgba(255, 71, 87, 0.3)',
+                                padding: '8px 16px',
+                                gap: '8px'
+                            }}
+                            onClick={handleStopBot}
+                            disabled={killing}
+                        >
+                            🛑 {killing ? 'Stopping...' : 'Stop Bot'}
+                        </button>
+                    ) : (
+                        <button
+                            className="btn btn-primary"
+                            style={{
+                                padding: '8px 16px',
+                                gap: '8px'
+                            }}
+                            onClick={handleStartBot}
+                            disabled={killing}
+                        >
+                            ▶️ {killing ? 'Starting...' : 'Start Bot'}
+                        </button>
+                    )}
+
                     {/* Live Indicator */}
                     <div style={{
                         display: 'flex',
