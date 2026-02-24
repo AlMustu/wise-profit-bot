@@ -6,6 +6,7 @@ import LandingPage from './pages/LandingPage';
 import LoginPage from './pages/LoginPage';
 import Sidebar from './components/Sidebar';
 import Header from './components/Header';
+import AdminDashboard from './pages/AdminDashboard';
 import CommandCenter from './pages/CommandCenter';
 import ModuleHealth from './pages/ModuleHealth';
 import MacroMonitor from './pages/MacroMonitor';
@@ -63,6 +64,7 @@ function Dashboard() {
             case 'settings': return <Settings />;
             case 'backtest-engine': return <BacktestEngine />;
             case 'api-management': return <Settings />;
+            case 'admin': return <AdminDashboard />;
             default: return <CommandCenter stats={stats} />;
         }
     };
@@ -110,6 +112,13 @@ function AppRoutes() {
 
             {/* Protected Routes */}
             <Route path="/dashboard" element={
+                <ProtectedRoute>
+                    <Dashboard />
+                </ProtectedRoute>
+            } />
+
+            {/* Admin Route */}
+            <Route path="/admin" element={
                 <ProtectedRoute>
                     <Dashboard />
                 </ProtectedRoute>

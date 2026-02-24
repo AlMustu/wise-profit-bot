@@ -1,7 +1,7 @@
-// Firebase Configuration
-// Replace these values with your Firebase project config
-// Get from: https://console.firebase.google.com → Project Settings → Web App
+// Firebase Configuration — WISE PROFIT CRYPTO
+// Project: wise-profit-crypto
 import { initializeApp } from 'firebase/app';
+import { getAnalytics, isSupported } from 'firebase/analytics';
 import {
     getAuth,
     GoogleAuthProvider,
@@ -15,15 +15,20 @@ import {
 } from 'firebase/auth';
 
 const firebaseConfig = {
-    apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "YOUR_API_KEY",
-    authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "YOUR_PROJECT.firebaseapp.com",
-    projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "YOUR_PROJECT_ID",
-    storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "YOUR_PROJECT.appspot.com",
-    messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_ID || "000000000000",
-    appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:000:web:000"
+    apiKey: "AIzaSyBSU9Yp932hvDR-otA-Lv3bVa01BleBogY",
+    authDomain: "wise-profit-crypto.firebaseapp.com",
+    projectId: "wise-profit-crypto",
+    storageBucket: "wise-profit-crypto.firebasestorage.app",
+    messagingSenderId: "514026072456",
+    appId: "1:514026072456:web:b028179f3f31e42f93323d",
+    measurementId: "G-KGEK4YD9LT"
 };
 
 const app = initializeApp(firebaseConfig);
+
+// Analytics (only in browser, not during SSR/build)
+isSupported().then(yes => yes && getAnalytics(app)).catch(() => { });
+
 const auth = getAuth(app);
 
 const googleProvider = new GoogleAuthProvider();

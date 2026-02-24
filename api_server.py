@@ -1559,6 +1559,116 @@ def get_tier_info():
     })
 
 
+# ============== ADMIN ENDPOINTS ==============
+
+ADMIN_EMAILS = ['admin@wiseprofit.com']  # Add your email here
+
+def is_admin():
+    """Check if the current user is an admin."""
+    user = get_current_user()
+    if not user:
+        return False
+    # In dev mode, allow all
+    if user.get('uid') == 'dev-user':
+        return True
+    return user.get('email') in ADMIN_EMAILS
+
+
+@app.route('/api/admin/users', methods=['GET'])
+@login_required
+def admin_get_users():
+    """Get all users (admin only)."""
+    if not is_admin():
+        return jsonify({'error': 'Unauthorized'}), 403
+
+    if not _user_mgr:
+        return jsonify([])
+
+    import sqlite3
+    conn = sqlite3.connect(_user_mgr.db_path)
+    conn.row_factory = sqlite3.Row
+    c = conn.cursor()
+    c.execute('SELECT * FROM users ORDER BY created_at DESC')
+    rows = c.fetchall()
+    conn.close()
+
+    users = []
+    for row in rows:
+        user = dict(row)
+        user['has_api_keys'] = _user_mgr.has_api_keys(user['uid'])
+        users.append(user)
+
+    return jsonify(users)
+
+
+@app.route('/api/admin/stats', methods=['GET'])
+@login_required
+def admin_get_stats():
+    """Get platform-wide stats (admin only)."""
+    if not is_admin():
+        return jsonify({'error': 'Unauthorized'}), 403
+
+    if not _user_mgr:
+        return jsonify({
+            'total_users': 0, 'premium_users': 0, 'free_users': 0,
+            'active_today': 0, 'total_revenue': 0, 'active_bots': 0,
+            'total_trades': 0, 'api_keys_configured': 0
+        })
+
+    import sqlite3
+    conn = sqlite3.connect(_user_mgr.db_path)
+    c = conn.cursor()
+
+    c.execute('SELECT COUNT(*) FROM users')
+    total = c.fetchone()[0]
+
+    c.execute("SELECT COUNT(*) FROM users WHERE tier = 'premium'")
+    premium = c.fetchone()[0]
+
+    c.execute("SELECT COUNT(*) FROM users WHERE last_login >= date('now', '-1 day')")
+    active = c.fetchone()[0]
+
+    c.execute("SELECT COUNT(DISTINCT uid) FROM user_api_keys")
+    api_keys = c.fetchone()[0]
+
+    c.execute("SELECT COUNT(*) FROM user_trades")
+    trades = c.fetchone()[0]
+
+    conn.close()
+
+    return jsonify({
+        'total_users': total,
+        'premium_users': premium,
+        'free_users': total - premium,
+        'active_today': active,
+        'total_revenue': premium * 49,  # Placeholder: $49/mo per premium
+        'active_bots': api_keys,  # Users with API keys = potential active bots
+        'total_trades': trades,
+        'api_keys_configured': api_keys
+    })
+
+
+@app.route('/api/admin/users/tier', methods=['POST'])
+@login_required
+def admin_update_tier():
+    """Update a user's subscription tier (admin only)."""
+    if not is_admin():
+        return jsonify({'error': 'Unauthorized'}), 403
+
+    if not _user_mgr:
+        return jsonify({'error': 'User management not available'}), 500
+
+    data = request.json or {}
+    uid = data.get('uid')
+    tier = data.get('tier')
+
+    if not uid or tier not in ('free', 'premium'):
+        return jsonify({'error': 'Invalid uid or tier'}), 400
+
+    _user_mgr.update_user_tier(uid, tier)
+    return jsonify({'success': True, 'uid': uid, 'tier': tier})
+
+
 # ============== SERVE REACT FRONTEND ==============
 @app.route('/', defaults={'path': ''})
 @app.route('/<path:path>')

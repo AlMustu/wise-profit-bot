@@ -9,6 +9,7 @@ const navItems = [
     { id: 'trade-feed', icon: '📜', label: 'Trade Feed', badge: null },
     { id: 'backtest-engine', icon: '🧪', label: 'Backtest Engine', badge: 'NEW' },
     { id: 'settings', icon: '⚙️', label: 'Global Settings', badge: null },
+    { id: 'admin', icon: '🛡️', label: 'Admin Panel', badge: 'ADMIN' },
 ];
 
 function Sidebar({ activePage, setActivePage, isOnline, stats }) {
