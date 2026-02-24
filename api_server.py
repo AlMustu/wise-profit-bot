@@ -17,11 +17,15 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 try:
     from src.auth_middleware import login_required, optional_auth, get_current_user
     from src.user_manager import UserManager
+    from src.payment_handler import PaymentHandler
+    
     _user_mgr = UserManager()
-    print("[API] ✅ Auth middleware loaded")
+    _payment_handler = PaymentHandler(_user_mgr)
+    print("[API] ✅ Auth middleware & Payment handler loaded")
 except Exception as e:
-    print(f"[API] ⚠️ Auth not available: {e}")
+    print(f"[API] ⚠️ Middleware not available: {e}")
     _user_mgr = None
+    _payment_handler = None
     # Create no-op decorators
     def login_required(f):
         import functools
@@ -1593,6 +1597,117 @@ def get_tier_info():
         'allowed_pairs': allowed,
         'is_premium': allowed is None
     })
+
+
+# ============== PAYMENTS & SUBSCRIPTIONS ==============
+    
+@app.route('/api/payments/checkout/lemonsqueezy', methods=['POST'])
+@login_required
+def create_ls_checkout():
+    """Create a LemonSqueezy checkout session for the current user."""
+    user = get_current_user()
+    if not _payment_handler or not user:
+        return jsonify({'error': 'Payment system unavailable'}), 503
+        
+    url, error = _payment_handler.create_lemonsqueezy_checkout(user['uid'], user.get('email', ''))
+    if error:
+        return jsonify({'error': error}), 400
+        
+    return jsonify({'checkout_url': url})
+
+@app.route('/api/payments/checkout/nowpayments', methods=['POST'])
+@login_required
+def create_now_invoice():
+    """Create a NOWPayments crypto invoice for the current user."""
+    user = get_current_user()
+    if not _payment_handler or not user:
+        return jsonify({'error': 'Payment system unavailable'}), 503
+        
+    url, error = _payment_handler.create_nowpayments_invoice(user['uid'])
+    if error:
+        return jsonify({'error': error}), 400
+        
+    return jsonify({'invoice_url': url})
+
+@app.route('/api/payments/webhook/lemonsqueezy', methods=['POST'])
+def ls_webhook():
+    """Receive and process LemonSqueezy webhooks (e.g., subscription created)."""
+    if not _payment_handler:
+        return jsonify({'error': 'Payment handler not configured'}), 503
+        
+    signature = request.headers.get('X-Signature')
+    if not signature:
+        return jsonify({'error': 'Missing signature'}), 401
+        
+    payload = request.get_data()
+    
+    if not _payment_handler.verify_lemonsqueezy_webhook(signature, payload):
+        return jsonify({'error': 'Invalid signature'}), 401
+    
+    try:
+        data = request.json
+        event_name = data.get('meta', {}).get('event_name')
+        custom_data = data.get('meta', {}).get('custom_data', {})
+        user_id = custom_data.get('user_id')
+        
+        if not user_id:
+            return jsonify({'error': 'No user_id in custom data'}), 400
+            
+        print(f"[LemonSqueezy] Received event {event_name} for user {user_id}")
+        
+        if event_name == 'subscription_created':
+            _payment_handler.handle_subscription_created(user_id)
+        elif event_name in ['subscription_expired', 'subscription_cancelled']:
+            _payment_handler.handle_subscription_expired(user_id)
+            
+        return jsonify({'status': 'success'})
+    except Exception as e:
+        print(f"[LemonSqueezy Webhook Error]: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/payments/webhook/nowpayments', methods=['POST'])
+def nowpayments_ipn():
+    """Receive and process NOWPayments IPN (Instant Payment Notifications)."""
+    if not _payment_handler:
+        return jsonify({'error': 'Payment handler not configured'}), 503
+        
+    signature = request.headers.get('X-Nowpayments-Sig')
+    if not signature:
+        return jsonify({'error': 'Missing signature'}), 401
+        
+    payload = request.get_data()
+    
+    if not _payment_handler.verify_nowpayments_ipn(signature, payload):
+        return jsonify({'error': 'Invalid signature'}), 401
+        
+    try:
+        data = request.json
+        payment_status = data.get('payment_status')
+        custom_data = data.get('custom_data')
+        
+        if custom_data:
+            try:
+                parsed_data = json.loads(custom_data)
+                user_id = parsed_data.get('user_id')
+                
+                print(f"[NOWPayments] Received IPN: status={payment_status} for user {user_id}")
+                
+                # NOWPayments statuses: "finished" means paid and confirmed on blockchain
+                if payment_status == 'finished' and user_id:
+                    _payment_handler.handle_subscription_created(user_id)
+                elif payment_status in ['failed', 'expired', 'refunded'] and user_id:
+                    # Depending on how subscriptions work with crypto, might not downgrade immediately
+                    # But for now, downgrade if a payment outright fails/expires on a live sub
+                    pass 
+                    
+                return jsonify({'status': 'success'})
+            except json.JSONDecodeError:
+                pass
+                
+        return jsonify({'error': 'Invalid custom data'}), 400
+    except Exception as e:
+        print(f"[NOWPayments IPN Error]: {e}")
+        return jsonify({'error': str(e)}), 500
 
 
 # ============== ADMIN ENDPOINTS ==============

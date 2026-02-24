@@ -15,6 +15,7 @@ import AIBrain from './pages/AIBrain';
 import TradeFeed from './pages/TradeFeed';
 import Settings from './pages/Settings';
 import BacktestEngine from './pages/BacktestEngine';
+import PricingPage from './pages/PricingPage';
 
 function Dashboard() {
     const [activePage, setActivePage] = useState('command-center');
@@ -121,6 +122,13 @@ function AppRoutes() {
             <Route path="/admin" element={
                 <ProtectedRoute>
                     <Dashboard />
+                </ProtectedRoute>
+            } />
+
+            {/* Pricing Route */}
+            <Route path="/pricing" element={
+                <ProtectedRoute>
+                    <PricingPage />
                 </ProtectedRoute>
             } />
 
