@@ -8,8 +8,8 @@ import {
 
 // Admin emails — add your email here
 const ADMIN_EMAILS = [
+    'mustafasharif89@gmail.com',
     'admin@wiseprofit.com',
-    // Add your email when you set up Firebase
 ];
 
 function AdminDashboard() {

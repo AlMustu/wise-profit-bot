@@ -1561,7 +1561,7 @@ def get_tier_info():
 
 # ============== ADMIN ENDPOINTS ==============
 
-ADMIN_EMAILS = ['admin@wiseprofit.com']  # Add your email here
+ADMIN_EMAILS = ['mustafasharif89@gmail.com', 'admin@wiseprofit.com']
 
 def is_admin():
     """Check if the current user is an admin."""
