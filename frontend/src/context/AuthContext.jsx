@@ -8,7 +8,8 @@ import {
     createUserWithEmailAndPassword,
     signOut as firebaseSignOut,
     onAuthStateChanged,
-    updateProfile
+    updateProfile,
+    sendEmailVerification
 } from '../firebase';
 
 const AuthContext = createContext(null);
@@ -36,6 +37,7 @@ export function AuthProvider({ children }) {
                     email: firebaseUser.email,
                     displayName: firebaseUser.displayName,
                     photoURL: firebaseUser.photoURL,
+                    emailVerified: firebaseUser.emailVerified,
                     token
                 });
             } else {
@@ -87,11 +89,43 @@ export function AuthProvider({ children }) {
             if (displayName) {
                 await updateProfile(result.user, { displayName });
             }
+            // Send verification email
+            await sendEmailVerification(result.user);
             return result.user;
         } catch (err) {
             setError(err.message);
             throw err;
         }
+    };
+
+    const resendVerification = async () => {
+        try {
+            if (auth.currentUser && !auth.currentUser.emailVerified) {
+                await sendEmailVerification(auth.currentUser);
+                return true;
+            }
+            return false;
+        } catch (err) {
+            setError(err.message);
+            throw err;
+        }
+    };
+
+    const refreshUser = async () => {
+        if (auth.currentUser) {
+            await auth.currentUser.reload();
+            const token = await auth.currentUser.getIdToken(true);
+            setUser({
+                uid: auth.currentUser.uid,
+                email: auth.currentUser.email,
+                displayName: auth.currentUser.displayName,
+                photoURL: auth.currentUser.photoURL,
+                emailVerified: auth.currentUser.emailVerified,
+                token
+            });
+            return auth.currentUser.emailVerified;
+        }
+        return false;
     };
 
     const logout = async () => {
@@ -118,6 +152,8 @@ export function AuthProvider({ children }) {
         loginWithFacebook,
         loginWithEmail,
         registerWithEmail,
+        resendVerification,
+        refreshUser,
         logout,
         getToken,
         isAuthenticated: !!user

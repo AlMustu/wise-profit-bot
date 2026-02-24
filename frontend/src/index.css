@@ -1768,6 +1768,143 @@ select option:checked {
     text-decoration: underline;
 }
 
+/* Password Validation */
+.password-validation {
+    margin-top: -4px;
+}
+
+.password-strength-bar {
+    height: 4px;
+    background: var(--bg-elevated);
+    border-radius: 4px;
+    overflow: hidden;
+    margin-bottom: 6px;
+}
+
+.password-strength-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: all 0.3s ease;
+}
+
+.password-strength-label {
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-align: right;
+    margin-bottom: 8px;
+}
+
+.password-rules {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.password-rule {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    transition: all 0.2s ease;
+}
+
+.password-rule.passed {
+    color: var(--green);
+}
+
+.password-rule.failed {
+    color: var(--text-dim);
+}
+
+.rule-icon.pass {
+    color: var(--green);
+}
+
+.rule-icon.fail {
+    color: var(--text-dim);
+}
+
+/* Email Verification Screen */
+.verify-icon {
+    width: 72px;
+    height: 72px;
+    margin: 0 auto 20px;
+    background: var(--gradient-primary);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    box-shadow: var(--shadow-glow-cyan);
+    animation: pulse 2s ease-in-out infinite;
+}
+
+.verify-email-address {
+    font-weight: 700;
+    color: var(--cyan);
+    font-size: 1rem;
+}
+
+.verify-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin: 24px 0;
+    padding: 20px;
+    background: var(--bg-elevated);
+    border-radius: 12px;
+    border: 1px solid var(--border-subtle);
+}
+
+.verify-step {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 0.9rem;
+    color: var(--text-secondary);
+}
+
+.verify-step-num {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--gradient-primary);
+    color: white;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 0.85rem;
+    flex-shrink: 0;
+}
+
+.btn-outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 12px;
+    background: transparent;
+    border: 1px solid var(--glass-border);
+    border-radius: 12px;
+    color: var(--text-secondary);
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all var(--transition-fast);
+}
+
+.btn-outline:hover {
+    border-color: var(--border-glow);
+    color: var(--text-primary);
+}
+
+.btn-outline:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
 /* ═══════════════════════════════════════════════════════════════════════════
    ⏳ AUTH LOADING
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -2359,6 +2496,7 @@ select option:checked {
     .admin-stats-grid {
         grid-template-columns: repeat(2, 1fr);
     }
+
     .admin-info-grid {
         grid-template-columns: repeat(2, 1fr);
     }
@@ -2368,9 +2506,11 @@ select option:checked {
     .admin-stats-grid {
         grid-template-columns: 1fr;
     }
+
     .admin-info-grid {
         grid-template-columns: 1fr;
     }
+
     .admin-tabs {
         flex-wrap: wrap;
     }

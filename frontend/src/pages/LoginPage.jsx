@@ -1,12 +1,25 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { TrendingUp, Mail, Lock, User, Eye, EyeOff, ArrowLeft } from 'lucide-react';
+import { TrendingUp, Mail, Lock, User, Eye, EyeOff, ArrowLeft, CheckCircle, XCircle, RefreshCw, Send } from 'lucide-react';
+
+// Password validation rules
+const PASSWORD_RULES = [
+    { id: 'length', label: 'At least 8 characters', test: (p) => p.length >= 8 },
+    { id: 'upper', label: 'One uppercase letter (A-Z)', test: (p) => /[A-Z]/.test(p) },
+    { id: 'lower', label: 'One lowercase letter (a-z)', test: (p) => /[a-z]/.test(p) },
+    { id: 'number', label: 'One number (0-9)', test: (p) => /\d/.test(p) },
+    { id: 'special', label: 'One special character (!@#$...)', test: (p) => /[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(p) },
+];
 
 function LoginPage() {
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
-    const { loginWithGoogle, loginWithFacebook, loginWithEmail, registerWithEmail, error, isAuthenticated } = useAuth();
+    const {
+        loginWithGoogle, loginWithFacebook, loginWithEmail,
+        registerWithEmail, resendVerification, refreshUser,
+        error, isAuthenticated, user
+    } = useAuth();
 
     const [isRegister, setIsRegister] = useState(searchParams.get('mode') === 'register');
     const [email, setEmail] = useState('');
@@ -15,24 +28,75 @@ function LoginPage() {
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
     const [localError, setLocalError] = useState('');
+    const [verificationSent, setVerificationSent] = useState(false);
+    const [resendCooldown, setResendCooldown] = useState(0);
 
     useEffect(() => {
-        if (isAuthenticated) navigate('/dashboard');
-    }, [isAuthenticated, navigate]);
+        if (isAuthenticated && user?.emailVerified !== false) navigate('/dashboard');
+    }, [isAuthenticated, user, navigate]);
+
+    // Resend cooldown timer
+    useEffect(() => {
+        if (resendCooldown > 0) {
+            const timer = setTimeout(() => setResendCooldown(resendCooldown - 1), 1000);
+            return () => clearTimeout(timer);
+        }
+    }, [resendCooldown]);
+
+    // Password strength
+    const passwordChecks = useMemo(() =>
+        PASSWORD_RULES.map(r => ({ ...r, passed: r.test(password) })),
+        [password]);
+
+    const allPassed = passwordChecks.every(c => c.passed);
+    const strengthPct = (passwordChecks.filter(c => c.passed).length / PASSWORD_RULES.length) * 100;
+    const strengthColor = strengthPct < 40 ? 'var(--red)' : strengthPct < 80 ? 'var(--gold)' : 'var(--green)';
+    const strengthLabel = strengthPct < 40 ? 'Weak' : strengthPct < 80 ? 'Fair' : 'Strong';
 
     const handleEmailSubmit = async (e) => {
         e.preventDefault();
         setLoading(true);
         setLocalError('');
+
+        if (isRegister && !allPassed) {
+            setLocalError('Please meet all password requirements.');
+            setLoading(false);
+            return;
+        }
+
         try {
             if (isRegister) {
                 await registerWithEmail(email, password, name);
+                setVerificationSent(true);
             } else {
                 await loginWithEmail(email, password);
+                navigate('/dashboard');
             }
-            navigate('/dashboard');
         } catch (err) {
             setLocalError(formatError(err.code || err.message));
+        }
+        setLoading(false);
+    };
+
+    const handleResend = async () => {
+        if (resendCooldown > 0) return;
+        setLoading(true);
+        try {
+            await resendVerification();
+            setResendCooldown(60);
+        } catch (err) {
+            setLocalError('Failed to resend. Please wait and try again.');
+        }
+        setLoading(false);
+    };
+
+    const handleCheckVerified = async () => {
+        setLoading(true);
+        const verified = await refreshUser();
+        if (verified) {
+            navigate('/dashboard');
+        } else {
+            setLocalError('Email not verified yet. Check your inbox and click the link.');
         }
         setLoading(false);
     };
@@ -65,17 +129,95 @@ function LoginPage() {
         const map = {
             'auth/email-already-in-use': 'This email is already registered. Try signing in.',
             'auth/invalid-email': 'Invalid email address.',
-            'auth/weak-password': 'Password must be at least 6 characters.',
+            'auth/weak-password': 'Password is too weak. Follow the requirements below.',
             'auth/user-not-found': 'No account found with this email.',
             'auth/wrong-password': 'Incorrect password.',
             'auth/popup-closed-by-user': 'Sign-in was cancelled.',
             'auth/invalid-credential': 'Invalid email or password.',
+            'auth/unauthorized-domain': 'This domain is not authorized. Go to Firebase Console → Authentication → Settings → Authorized domains and add your domain.',
+            'auth/too-many-requests': 'Too many attempts. Please wait a few minutes.',
+            'auth/network-request-failed': 'Network error. Check your internet connection.',
+            'auth/account-exists-with-different-credential': 'An account already exists with this email using a different sign-in method.',
         };
         return map[code] || code || 'An error occurred. Please try again.';
     };
 
     const displayError = localError || error;
 
+    // ─── Verification Screen ───
+    if (verificationSent) {
+        return (
+            <div className="login-page">
+                <div className="login-bg-effects">
+                    <div className="hero-orb hero-orb-1" />
+                    <div className="hero-orb hero-orb-2" />
+                </div>
+                <div className="login-container">
+                    <div className="login-card">
+                        <div className="login-header">
+                            <div className="verify-icon">
+                                <Mail size={40} />
+                            </div>
+                            <h2>Verify Your Email</h2>
+                            <p>We sent a verification link to</p>
+                            <p className="verify-email-address">{email}</p>
+                        </div>
+
+                        <div className="verify-steps">
+                            <div className="verify-step">
+                                <span className="verify-step-num">1</span>
+                                <span>Open your email inbox</span>
+                            </div>
+                            <div className="verify-step">
+                                <span className="verify-step-num">2</span>
+                                <span>Click the verification link from <strong>noreply@wise-profit-crypto.firebaseapp.com</strong></span>
+                            </div>
+                            <div className="verify-step">
+                                <span className="verify-step-num">3</span>
+                                <span>Come back here and click "I've Verified"</span>
+                            </div>
+                        </div>
+
+                        {displayError && (
+                            <div className="form-error">{displayError}</div>
+                        )}
+
+                        <button
+                            className="btn-primary btn-block"
+                            onClick={handleCheckVerified}
+                            disabled={loading}
+                        >
+                            {loading ? 'Checking...' : '✅ I\'ve Verified My Email'}
+                        </button>
+
+                        <button
+                            className="btn-outline btn-block"
+                            onClick={handleResend}
+                            disabled={loading || resendCooldown > 0}
+                            style={{ marginTop: '12px' }}
+                        >
+                            <Send size={16} />
+                            {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend Verification Email'}
+                        </button>
+
+                        <div className="login-footer" style={{ marginTop: '20px' }}>
+                            <p>
+                                Wrong email?
+                                <button
+                                    className="btn-link"
+                                    onClick={() => { setVerificationSent(false); setLocalError(''); }}
+                                >
+                                    Go Back
+                                </button>
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    // ─── Login / Register Screen ───
     return (
         <div className="login-page">
             <div className="login-bg-effects">
@@ -94,7 +236,7 @@ function LoginPage() {
                             <div className="landing-logo-icon">
                                 <TrendingUp size={22} />
                             </div>
-                            <span>ALADDIN</span>
+                            <span>WISE PROFIT</span>
                         </div>
                         <h2>{isRegister ? 'Create Account' : 'Welcome Back'}</h2>
                         <p>{isRegister ? 'Start trading with AI in seconds' : 'Sign in to your trading dashboard'}</p>
@@ -163,7 +305,6 @@ function LoginPage() {
                                 value={password}
                                 onChange={e => setPassword(e.target.value)}
                                 required
-                                minLength={6}
                             />
                             <button
                                 type="button"
@@ -174,6 +315,35 @@ function LoginPage() {
                             </button>
                         </div>
 
+                        {/* Password Strength — only during registration */}
+                        {isRegister && password.length > 0 && (
+                            <div className="password-validation">
+                                <div className="password-strength-bar">
+                                    <div
+                                        className="password-strength-fill"
+                                        style={{ width: `${strengthPct}%`, background: strengthColor }}
+                                    />
+                                </div>
+                                <div className="password-strength-label" style={{ color: strengthColor }}>
+                                    {strengthLabel}
+                                </div>
+                                <div className="password-rules">
+                                    {passwordChecks.map(rule => (
+                                        <div
+                                            key={rule.id}
+                                            className={`password-rule ${rule.passed ? 'passed' : 'failed'}`}
+                                        >
+                                            {rule.passed
+                                                ? <CheckCircle size={14} className="rule-icon pass" />
+                                                : <XCircle size={14} className="rule-icon fail" />
+                                            }
+                                            <span>{rule.label}</span>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
                         {displayError && (
                             <div className="form-error">{displayError}</div>
                         )}
@@ -181,7 +351,7 @@ function LoginPage() {
                         <button
                             type="submit"
                             className="btn-primary btn-block"
-                            disabled={loading}
+                            disabled={loading || (isRegister && !allPassed)}
                         >
                             {loading ? 'Please wait...' : isRegister ? 'Create Account' : 'Sign In'}
                         </button>
@@ -192,7 +362,7 @@ function LoginPage() {
                             {isRegister ? 'Already have an account?' : "Don't have an account?"}
                             <button
                                 className="btn-link"
-                                onClick={() => { setIsRegister(!isRegister); setLocalError(''); }}
+                                onClick={() => { setIsRegister(!isRegister); setLocalError(''); setPassword(''); }}
                             >
                                 {isRegister ? 'Sign In' : 'Create Account'}
                             </button>
