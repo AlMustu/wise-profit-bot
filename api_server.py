@@ -34,6 +34,38 @@ except Exception as e:
     def get_current_user():
         return getattr(g, 'current_user', None)
 
+    def tier_required(required_tier):
+        def decorator(f):
+            import functools
+            @functools.wraps(f)
+            def wrapper(*args, **kwargs):
+                return f(*args, **kwargs)
+            return wrapper
+        return decorator
+else:
+    from functools import wraps
+    def tier_required(required_tier):
+        """Decorator to ensure user has required tier or higher."""
+        def decorator(f):
+            @wraps(f)
+            @login_required
+            def wrapper(*args, **kwargs):
+                user = get_current_user()
+                if not user:
+                    return jsonify({'error': 'Unauthorized'}), 401
+                
+                tier = user.get('tier', 'free')
+                if required_tier == 'premium' and tier != 'premium':
+                    return jsonify({
+                        'error': 'Upgrade required',
+                        'message': 'This feature requires a Premium subscription.',
+                        'upgrade_url': '/pricing'
+                    }), 403
+                    
+                return f(*args, **kwargs)
+            return wrapper
+        return decorator
+
 # Serve React frontend from built static files (for cloud deployment)
 _frontend_dist = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'frontend', 'dist')
 app = Flask(__name__)
@@ -134,6 +166,7 @@ def health_check():
         "timestamp": str(datetime.now()),
         "version": "DEBUG-VERIFIER-5140-GHOST-BUSTER"
     })
+
 
 
 @app.route('/api/stats', methods=['GET'])
@@ -666,6 +699,7 @@ def get_macro():
 
 
 @app.route('/api/quant', methods=['GET'])
+@tier_required('premium')
 def get_quant():
     """Get quant model outputs from real modules."""
     try:
@@ -1272,6 +1306,7 @@ def run_integration_tests():
         })
 
 @app.route('/api/scan/manual', methods=['POST'])
+@tier_required('premium')
 def manual_scan():
     """Trigger a manual scan of specified symbols and return signal analysis."""
     bot = get_bot()
@@ -1362,6 +1397,7 @@ def get_backtest_symbols():
         return jsonify(['BTC/USDT', 'ETH/USDT', 'SOL/USDT', 'BNB/USDT', 'XRP/USDT'])
 
 @app.route('/api/backtest/run', methods=['POST'])
+@tier_required('premium')
 def run_backtest():
     """Run a backtest with custom parameters."""
     global _last_backtest_result

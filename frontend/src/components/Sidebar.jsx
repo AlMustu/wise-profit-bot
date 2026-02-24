@@ -1,20 +1,46 @@
 import React, { useState, useEffect } from 'react';
 
+import { useAuth } from '../context/AuthContext';
+import { useNavigate } from 'react-router-dom';
+
 const navItems = [
-    { id: 'command-center', icon: '📊', label: 'Command Center', badge: null },
-    { id: 'module-health', icon: '🔧', label: 'Module Health', badge: '111' },
-    { id: 'macro-monitor', icon: '🌍', label: 'Macro Monitor', badge: null },
-    { id: 'quant-models', icon: '🔬', label: 'Quant Models', badge: null },
-    { id: 'ai-brain', icon: '🧠', label: 'AI Brain', badge: 'NEW' },
-    { id: 'trade-feed', icon: '📜', label: 'Trade Feed', badge: null },
-    { id: 'backtest-engine', icon: '🧪', label: 'Backtest Engine', badge: 'NEW' },
-    { id: 'settings', icon: '⚙️', label: 'Global Settings', badge: null },
-    { id: 'admin', icon: '🛡️', label: 'Admin Panel', badge: 'ADMIN' },
+    { id: 'command-center', icon: '📊', label: 'Command Center', badge: null, premium: false },
+    { id: 'module-health', icon: '🔧', label: 'Module Health', badge: '111', premium: false },
+    { id: 'macro-monitor', icon: '🌍', label: 'Macro Monitor', badge: null, premium: false },
+    { id: 'trade-feed', icon: '📜', label: 'Trade Feed', badge: null, premium: false },
+    { id: 'quant-models', icon: '🔬', label: 'Quant Models', badge: null, premium: true },
+    { id: 'ai-brain', icon: '🧠', label: 'AI Brain', badge: 'NEW', premium: true },
+    { id: 'backtest-engine', icon: '🧪', label: 'Backtest Engine', badge: 'NEW', premium: true },
+    { id: 'settings', icon: '⚙️', label: 'Global Settings', badge: null, premium: false },
+    { id: 'admin', icon: '🛡️', label: 'Admin Panel', badge: 'ADMIN', premium: true },
 ];
 
 function Sidebar({ activePage, setActivePage, isOnline, stats }) {
     const [time, setTime] = useState(new Date());
     const [moduleCount, setModuleCount] = useState(0);
+    const [userTier, setUserTier] = useState('free');
+    const { getToken, user } = useAuth();
+    const navigate = useNavigate();
+
+    // Fetch user tier
+    useEffect(() => {
+        const fetchTier = async () => {
+            if (!user) return;
+            try {
+                const token = await getToken();
+                const res = await fetch('/api/user/tier-info', {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    setUserTier(data.tier || 'free');
+                }
+            } catch (err) {
+                console.error("Failed to fetch tier info", err);
+            }
+        };
+        fetchTier();
+    }, [user, getToken]);
 
     // Update clock
     useEffect(() => {
@@ -55,29 +81,46 @@ function Sidebar({ activePage, setActivePage, isOnline, stats }) {
             {/* Navigation */}
             <nav className="nav-section">
                 <div className="nav-title">Navigation</div>
-                {navItems.map((item, index) => (
-                    <div
-                        key={item.id}
-                        className={`nav-item ${activePage === item.id ? 'active' : ''}`}
-                        onClick={() => setActivePage(item.id)}
-                        style={{ animationDelay: `${index * 0.05}s` }}
-                    >
-                        <span className="nav-icon">{item.icon}</span>
-                        <span style={{ flex: 1 }}>{item.label}</span>
-                        {item.badge && (
-                            <span style={{
-                                background: item.badge === 'NEW' ? 'linear-gradient(135deg, #ff006e, #8a2be2)' : 'rgba(0, 212, 255, 0.2)',
-                                color: item.badge === 'NEW' ? 'white' : '#00d4ff',
-                                padding: '2px 8px',
-                                borderRadius: '10px',
-                                fontSize: '0.65rem',
-                                fontWeight: '700'
-                            }}>
-                                {item.badge}
-                            </span>
-                        )}
-                    </div>
-                ))}
+                {navItems.map((item, index) => {
+                    const isLocked = item.premium && userTier !== 'premium';
+
+                    return (
+                        <div
+                            key={item.id}
+                            className={`nav-item ${activePage === item.id ? 'active' : ''} ${isLocked ? 'locked-item' : ''}`}
+                            onClick={() => {
+                                if (isLocked) {
+                                    navigate('/pricing');
+                                } else {
+                                    setActivePage(item.id);
+                                }
+                            }}
+                            style={{
+                                animationDelay: `${index * 0.05}s`,
+                                opacity: isLocked ? 0.6 : 1,
+                                cursor: isLocked ? 'not-allowed' : 'pointer'
+                            }}
+                            title={isLocked ? "Premium Feature - Upgrade to Access" : ""}
+                        >
+                            <span className="nav-icon">{item.icon}</span>
+                            <span style={{ flex: 1 }}>{item.label}</span>
+                            {isLocked ? (
+                                <span style={{ fontSize: '0.8rem' }}>🔒</span>
+                            ) : item.badge ? (
+                                <span style={{
+                                    background: item.badge === 'NEW' ? 'linear-gradient(135deg, #ff006e, #8a2be2)' : 'rgba(0, 212, 255, 0.2)',
+                                    color: item.badge === 'NEW' ? 'white' : '#00d4ff',
+                                    padding: '2px 8px',
+                                    borderRadius: '10px',
+                                    fontSize: '0.65rem',
+                                    fontWeight: '700'
+                                }}>
+                                    {item.badge}
+                                </span>
+                            ) : null}
+                        </div>
+                    );
+                })}
             </nav>
 
             {/* Quick Stats */}

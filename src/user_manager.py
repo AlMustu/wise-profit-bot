@@ -245,20 +245,32 @@ class UserManager:
 
     # ============ TIER HELPERS ============
 
+    def get_tier_limits(self, uid):
+        """Get the limits and allowed features for a user's tier."""
+        user = self.get_user(uid)
+        tier = user.get('tier', 'free') if user else 'free'
+        
+        # Premium Tier
+        if tier == 'premium':
+            return {
+                'tier': 'premium',
+                'max_bots': float('inf'),
+                'allowed_pairs': None, # All pairs allowed
+                'features': ['live_trading', 'manual_scan', 'backtest_engine', 'quant_models', 'api_keys']
+            }
+            
+        # Free Tier (Default)
+        return {
+            'tier': 'free',
+            'max_bots': 1,
+            'allowed_pairs': ['BTC/USDT', 'ETH/USDT', 'BTC/BUSD', 'ETH/BUSD'],
+            'features': ['demo_trading', 'macro_monitor', 'module_health']
+        }
+
     def get_allowed_pairs(self, uid):
         """Get trading pairs allowed for user's tier."""
-        user = self.get_user(uid)
-        if not user:
-            return []
-
-        tier = user.get('tier', 'free')
-
-        if tier == 'premium':
-            return None  # None means all pairs allowed
-
-        # Free tier: BTC and ETH only
-        return ['BTC/USDT', 'ETH/USDT', 'BTC/BUSD', 'ETH/BUSD']
-
+        limits = self.get_tier_limits(uid)
+        return limits['allowed_pairs']
     def is_pair_allowed(self, uid, pair):
         """Check if a trading pair is allowed for the user."""
         allowed = self.get_allowed_pairs(uid)
