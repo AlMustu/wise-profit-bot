@@ -15,6 +15,9 @@ frontend/dist/
 .env
 *.pem
 binance_key.pem
+*-firebase-adminsdk-*.json
+firebase-*.json
+*.key.json
 
 # Database & Logs
 *.db
