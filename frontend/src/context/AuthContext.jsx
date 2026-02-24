@@ -30,14 +30,17 @@ export function AuthProvider({ children }) {
     useEffect(() => {
         const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
             if (firebaseUser) {
-                // Get ID token
                 const token = await firebaseUser.getIdToken();
+                const providerIsEmail = firebaseUser.providerData[0]?.providerId === 'password';
+                const needsVerification = providerIsEmail && !firebaseUser.emailVerified;
+
                 setUser({
                     uid: firebaseUser.uid,
                     email: firebaseUser.email,
                     displayName: firebaseUser.displayName,
                     photoURL: firebaseUser.photoURL,
                     emailVerified: firebaseUser.emailVerified,
+                    needsVerification,
                     token
                 });
             } else {
@@ -115,15 +118,17 @@ export function AuthProvider({ children }) {
         if (auth.currentUser) {
             await auth.currentUser.reload();
             const token = await auth.currentUser.getIdToken(true);
+            const verified = auth.currentUser.emailVerified;
             setUser({
                 uid: auth.currentUser.uid,
                 email: auth.currentUser.email,
                 displayName: auth.currentUser.displayName,
                 photoURL: auth.currentUser.photoURL,
-                emailVerified: auth.currentUser.emailVerified,
+                emailVerified: verified,
+                needsVerification: !verified,
                 token
             });
-            return auth.currentUser.emailVerified;
+            return verified;
         }
         return false;
     };
@@ -156,7 +161,8 @@ export function AuthProvider({ children }) {
         refreshUser,
         logout,
         getToken,
-        isAuthenticated: !!user
+        // Only fully authenticated if user exists AND doesn't need email verification
+        isAuthenticated: !!user && !user.needsVerification
     };
 
     return (

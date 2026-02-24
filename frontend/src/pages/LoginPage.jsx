@@ -1,7 +1,10 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { TrendingUp, Mail, Lock, User, Eye, EyeOff, ArrowLeft, CheckCircle, XCircle, RefreshCw, Send } from 'lucide-react';
+import {
+    TrendingUp, Mail, Lock, User, Eye, EyeOff, ArrowLeft,
+    CheckCircle, XCircle, Send, ShieldCheck, AlertCircle
+} from 'lucide-react';
 
 // Password validation rules
 const PASSWORD_RULES = [
@@ -28,12 +31,13 @@ function LoginPage() {
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
     const [localError, setLocalError] = useState('');
-    const [verificationSent, setVerificationSent] = useState(false);
     const [resendCooldown, setResendCooldown] = useState(0);
+    const [passwordFocused, setPasswordFocused] = useState(false);
 
+    // Redirect to dashboard only if fully authenticated (verified)
     useEffect(() => {
-        if (isAuthenticated && user?.emailVerified !== false) navigate('/dashboard');
-    }, [isAuthenticated, user, navigate]);
+        if (isAuthenticated) navigate('/dashboard');
+    }, [isAuthenticated, navigate]);
 
     // Resend cooldown timer
     useEffect(() => {
@@ -48,10 +52,11 @@ function LoginPage() {
         PASSWORD_RULES.map(r => ({ ...r, passed: r.test(password) })),
         [password]);
 
-    const allPassed = passwordChecks.every(c => c.passed);
-    const strengthPct = (passwordChecks.filter(c => c.passed).length / PASSWORD_RULES.length) * 100;
-    const strengthColor = strengthPct < 40 ? 'var(--red)' : strengthPct < 80 ? 'var(--gold)' : 'var(--green)';
-    const strengthLabel = strengthPct < 40 ? 'Weak' : strengthPct < 80 ? 'Fair' : 'Strong';
+    const passedCount = passwordChecks.filter(c => c.passed).length;
+    const allPassed = passedCount === PASSWORD_RULES.length;
+    const strengthPct = (passedCount / PASSWORD_RULES.length) * 100;
+    const strengthColor = strengthPct <= 20 ? '#ff4757' : strengthPct <= 40 ? '#ff6b6b' : strengthPct <= 60 ? '#ffa726' : strengthPct <= 80 ? '#66bb6a' : '#00ff88';
+    const strengthLabel = strengthPct <= 20 ? 'Very Weak' : strengthPct <= 40 ? 'Weak' : strengthPct <= 60 ? 'Fair' : strengthPct <= 80 ? 'Good' : 'Strong';
 
     const handleEmailSubmit = async (e) => {
         e.preventDefault();
@@ -67,10 +72,13 @@ function LoginPage() {
         try {
             if (isRegister) {
                 await registerWithEmail(email, password, name);
-                setVerificationSent(true);
+                // After registration, user.needsVerification = true
+                // isAuthenticated stays false, so we stay on this page
+                // AuthContext will set user with needsVerification: true
             } else {
-                await loginWithEmail(email, password);
-                navigate('/dashboard');
+                const result = await loginWithEmail(email, password);
+                // If email not verified, we'll stay on this page (isAuthenticated stays false)
+                // If verified, useEffect will redirect to dashboard
             }
         } catch (err) {
             setLocalError(formatError(err.code || err.message));
@@ -81,6 +89,7 @@ function LoginPage() {
     const handleResend = async () => {
         if (resendCooldown > 0) return;
         setLoading(true);
+        setLocalError('');
         try {
             await resendVerification();
             setResendCooldown(60);
@@ -92,11 +101,12 @@ function LoginPage() {
 
     const handleCheckVerified = async () => {
         setLoading(true);
+        setLocalError('');
         const verified = await refreshUser();
         if (verified) {
             navigate('/dashboard');
         } else {
-            setLocalError('Email not verified yet. Check your inbox and click the link.');
+            setLocalError('Email not verified yet. Please check your inbox and click the verification link.');
         }
         setLoading(false);
     };
@@ -127,16 +137,16 @@ function LoginPage() {
 
     const formatError = (code) => {
         const map = {
-            'auth/email-already-in-use': 'This email is already registered. Try signing in.',
-            'auth/invalid-email': 'Invalid email address.',
+            'auth/email-already-in-use': 'This email is already registered. Try signing in instead.',
+            'auth/invalid-email': 'Please enter a valid email address.',
             'auth/weak-password': 'Password is too weak. Follow the requirements below.',
             'auth/user-not-found': 'No account found with this email.',
-            'auth/wrong-password': 'Incorrect password.',
-            'auth/popup-closed-by-user': 'Sign-in was cancelled.',
+            'auth/wrong-password': 'Incorrect password. Please try again.',
+            'auth/popup-closed-by-user': 'Sign-in popup was closed. Please try again.',
             'auth/invalid-credential': 'Invalid email or password.',
-            'auth/unauthorized-domain': 'This domain is not authorized. Go to Firebase Console → Authentication → Settings → Authorized domains and add your domain.',
-            'auth/too-many-requests': 'Too many attempts. Please wait a few minutes.',
-            'auth/network-request-failed': 'Network error. Check your internet connection.',
+            'auth/unauthorized-domain': 'This domain is not authorized for sign-in. Add your domain in Firebase Console → Authentication → Settings → Authorized domains.',
+            'auth/too-many-requests': 'Too many attempts. Please wait a few minutes before trying again.',
+            'auth/network-request-failed': 'Network error. Please check your internet connection.',
             'auth/account-exists-with-different-credential': 'An account already exists with this email using a different sign-in method.',
         };
         return map[code] || code || 'An error occurred. Please try again.';
@@ -144,8 +154,9 @@ function LoginPage() {
 
     const displayError = localError || error;
 
-    // ─── Verification Screen ───
-    if (verificationSent) {
+    // ─── EMAIL VERIFICATION SCREEN ───
+    // Show when user exists but needs verification
+    if (user && user.needsVerification) {
         return (
             <div className="login-page">
                 <div className="login-bg-effects">
@@ -153,41 +164,62 @@ function LoginPage() {
                     <div className="hero-orb hero-orb-2" />
                 </div>
                 <div className="login-container">
-                    <div className="login-card">
+                    <div className="login-card verify-card">
                         <div className="login-header">
-                            <div className="verify-icon">
-                                <Mail size={40} />
+                            <div className="verify-icon-wrapper">
+                                <div className="verify-icon-ring" />
+                                <div className="verify-icon">
+                                    <Mail size={32} />
+                                </div>
                             </div>
                             <h2>Verify Your Email</h2>
                             <p>We sent a verification link to</p>
-                            <p className="verify-email-address">{email}</p>
+                            <div className="verify-email-badge">
+                                <Mail size={14} />
+                                <span>{user.email}</span>
+                            </div>
                         </div>
 
                         <div className="verify-steps">
                             <div className="verify-step">
-                                <span className="verify-step-num">1</span>
-                                <span>Open your email inbox</span>
+                                <div className="verify-step-num">1</div>
+                                <div className="verify-step-text">
+                                    <strong>Check your inbox</strong>
+                                    <span>Open your email app</span>
+                                </div>
                             </div>
+                            <div className="verify-step-divider" />
                             <div className="verify-step">
-                                <span className="verify-step-num">2</span>
-                                <span>Click the verification link from <strong>noreply@wise-profit-crypto.firebaseapp.com</strong></span>
+                                <div className="verify-step-num">2</div>
+                                <div className="verify-step-text">
+                                    <strong>Click the link</strong>
+                                    <span>From noreply@wise-profit-crypto</span>
+                                </div>
                             </div>
+                            <div className="verify-step-divider" />
                             <div className="verify-step">
-                                <span className="verify-step-num">3</span>
-                                <span>Come back here and click "I've Verified"</span>
+                                <div className="verify-step-num">3</div>
+                                <div className="verify-step-text">
+                                    <strong>Come back here</strong>
+                                    <span>Click the button below</span>
+                                </div>
                             </div>
                         </div>
 
                         {displayError && (
-                            <div className="form-error">{displayError}</div>
+                            <div className="form-error">
+                                <AlertCircle size={16} />
+                                <span>{displayError}</span>
+                            </div>
                         )}
 
                         <button
-                            className="btn-primary btn-block"
+                            className="btn-primary btn-block btn-verify"
                             onClick={handleCheckVerified}
                             disabled={loading}
                         >
-                            {loading ? 'Checking...' : '✅ I\'ve Verified My Email'}
+                            <ShieldCheck size={18} />
+                            {loading ? 'Checking...' : "I've Verified My Email"}
                         </button>
 
                         <button
@@ -200,16 +232,18 @@ function LoginPage() {
                             {resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend Verification Email'}
                         </button>
 
-                        <div className="login-footer" style={{ marginTop: '20px' }}>
-                            <p>
-                                Wrong email?
-                                <button
-                                    className="btn-link"
-                                    onClick={() => { setVerificationSent(false); setLocalError(''); }}
-                                >
-                                    Go Back
-                                </button>
-                            </p>
+                        <div className="verify-footer">
+                            <p>Check your spam folder if you don't see the email.</p>
+                            <button
+                                className="btn-link"
+                                onClick={() => {
+                                    setLocalError('');
+                                    // Sign out so they can try a different email
+                                    import('../firebase').then(({ auth, signOut }) => signOut(auth));
+                                }}
+                            >
+                                Use a different email
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -217,7 +251,7 @@ function LoginPage() {
         );
     }
 
-    // ─── Login / Register Screen ───
+    // ─── LOGIN / REGISTER SCREEN ───
     return (
         <div className="login-page">
             <div className="login-bg-effects">
@@ -244,11 +278,7 @@ function LoginPage() {
 
                     {/* Social Login Buttons */}
                     <div className="social-buttons">
-                        <button
-                            className="btn-social btn-google"
-                            onClick={handleGoogle}
-                            disabled={loading}
-                        >
+                        <button className="btn-social btn-google" onClick={handleGoogle} disabled={loading}>
                             <svg viewBox="0 0 24 24" width="20" height="20">
                                 <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 01-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z" />
                                 <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
@@ -257,11 +287,7 @@ function LoginPage() {
                             </svg>
                             Continue with Google
                         </button>
-                        <button
-                            className="btn-social btn-facebook"
-                            onClick={handleFacebook}
-                            disabled={loading}
-                        >
+                        <button className="btn-social btn-facebook" onClick={handleFacebook} disabled={loading}>
                             <svg viewBox="0 0 24 24" width="20" height="20" fill="#1877F2">
                                 <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
                             </svg>
@@ -304,39 +330,35 @@ function LoginPage() {
                                 placeholder="Password"
                                 value={password}
                                 onChange={e => setPassword(e.target.value)}
+                                onFocus={() => setPasswordFocused(true)}
                                 required
                             />
-                            <button
-                                type="button"
-                                className="input-toggle"
-                                onClick={() => setShowPassword(!showPassword)}
-                            >
+                            <button type="button" className="input-toggle" onClick={() => setShowPassword(!showPassword)}>
                                 {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                             </button>
                         </div>
 
                         {/* Password Strength — only during registration */}
-                        {isRegister && password.length > 0 && (
+                        {isRegister && (passwordFocused || password.length > 0) && (
                             <div className="password-validation">
-                                <div className="password-strength-bar">
-                                    <div
-                                        className="password-strength-fill"
-                                        style={{ width: `${strengthPct}%`, background: strengthColor }}
-                                    />
+                                {/* Strength bar */}
+                                <div className="pw-strength-header">
+                                    <span className="pw-strength-text">Password Strength</span>
+                                    <span className="pw-strength-badge" style={{ color: strengthColor, borderColor: strengthColor }}>
+                                        {strengthLabel}
+                                    </span>
                                 </div>
-                                <div className="password-strength-label" style={{ color: strengthColor }}>
-                                    {strengthLabel}
+                                <div className="pw-strength-track">
+                                    <div className="pw-strength-fill" style={{ width: `${strengthPct}%`, background: strengthColor }} />
                                 </div>
-                                <div className="password-rules">
+
+                                {/* Rules checklist */}
+                                <div className="pw-rules-grid">
                                     {passwordChecks.map(rule => (
-                                        <div
-                                            key={rule.id}
-                                            className={`password-rule ${rule.passed ? 'passed' : 'failed'}`}
-                                        >
-                                            {rule.passed
-                                                ? <CheckCircle size={14} className="rule-icon pass" />
-                                                : <XCircle size={14} className="rule-icon fail" />
-                                            }
+                                        <div key={rule.id} className={`pw-rule ${rule.passed ? 'pw-rule-pass' : 'pw-rule-fail'}`}>
+                                            <div className={`pw-rule-dot ${rule.passed ? 'pw-dot-pass' : 'pw-dot-fail'}`}>
+                                                {rule.passed ? <CheckCircle size={14} /> : <XCircle size={14} />}
+                                            </div>
                                             <span>{rule.label}</span>
                                         </div>
                                     ))}
@@ -345,7 +367,10 @@ function LoginPage() {
                         )}
 
                         {displayError && (
-                            <div className="form-error">{displayError}</div>
+                            <div className="form-error">
+                                <AlertCircle size={16} style={{ flexShrink: 0 }} />
+                                <span>{displayError}</span>
+                            </div>
                         )}
 
                         <button
@@ -362,7 +387,7 @@ function LoginPage() {
                             {isRegister ? 'Already have an account?' : "Don't have an account?"}
                             <button
                                 className="btn-link"
-                                onClick={() => { setIsRegister(!isRegister); setLocalError(''); setPassword(''); }}
+                                onClick={() => { setIsRegister(!isRegister); setLocalError(''); setPassword(''); setPasswordFocused(false); }}
                             >
                                 {isRegister ? 'Sign In' : 'Create Account'}
                             </button>

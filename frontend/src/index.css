@@ -1768,68 +1768,143 @@ select option:checked {
     text-decoration: underline;
 }
 
-/* Password Validation */
+/* ── Password Validation (Enhanced) ── */
 .password-validation {
     margin-top: -4px;
-}
-
-.password-strength-bar {
-    height: 4px;
+    padding: 16px;
     background: var(--bg-elevated);
-    border-radius: 4px;
-    overflow: hidden;
-    margin-bottom: 6px;
+    border-radius: 12px;
+    border: 1px solid var(--border-subtle);
+    animation: fadeIn 0.3s ease;
 }
 
-.password-strength-fill {
-    height: 100%;
-    border-radius: 4px;
+.pw-strength-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+}
+
+.pw-strength-text {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+}
+
+.pw-strength-badge {
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 20px;
+    border: 1px solid;
     transition: all 0.3s ease;
 }
 
-.password-strength-label {
-    font-size: 0.75rem;
-    font-weight: 700;
-    text-align: right;
-    margin-bottom: 8px;
+.pw-strength-track {
+    height: 6px;
+    background: rgba(255, 255, 255, 0.06);
+    border-radius: 6px;
+    overflow: hidden;
+    margin-bottom: 14px;
 }
 
-.password-rules {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
+.pw-strength-fill {
+    height: 100%;
+    border-radius: 6px;
+    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 0 0 8px currentColor;
 }
 
-.password-rule {
+.pw-rules-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+}
+
+.pw-rule {
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 0.8rem;
-    color: var(--text-muted);
-    transition: all 0.2s ease;
+    font-size: 0.78rem;
+    padding: 6px 8px;
+    border-radius: 8px;
+    transition: all 0.25s ease;
 }
 
-.password-rule.passed {
+.pw-rule-pass {
+    color: var(--green);
+    background: rgba(0, 255, 136, 0.06);
+}
+
+.pw-rule-fail {
+    color: var(--text-dim);
+    background: transparent;
+}
+
+.pw-rule-dot {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: all 0.3s ease;
+}
+
+.pw-dot-pass {
     color: var(--green);
 }
 
-.password-rule.failed {
+.pw-dot-fail {
     color: var(--text-dim);
+    opacity: 0.4;
 }
 
-.rule-icon.pass {
-    color: var(--green);
+/* ── Form Error (Enhanced) ── */
+.form-error {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    color: var(--red);
+    font-size: 0.85rem;
+    background: var(--red-soft);
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 71, 87, 0.3);
+    line-height: 1.4;
 }
 
-.rule-icon.fail {
-    color: var(--text-dim);
+/* ── Email Verification Screen (Enhanced) ── */
+.verify-card {
+    text-align: center;
 }
 
-/* Email Verification Screen */
+.verify-icon-wrapper {
+    position: relative;
+    width: 80px;
+    height: 80px;
+    margin: 0 auto 16px;
+}
+
+.verify-icon-ring {
+    position: absolute;
+    inset: -6px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    border-top-color: var(--cyan);
+    border-right-color: var(--cyan);
+    animation: spin 2s linear infinite;
+}
+
+@keyframes spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
 .verify-icon {
-    width: 72px;
-    height: 72px;
-    margin: 0 auto 20px;
+    width: 80px;
+    height: 80px;
     background: var(--gradient-primary);
     border-radius: 50%;
     display: flex;
@@ -1837,37 +1912,62 @@ select option:checked {
     justify-content: center;
     color: white;
     box-shadow: var(--shadow-glow-cyan);
-    animation: pulse 2s ease-in-out infinite;
 }
 
-.verify-email-address {
-    font-weight: 700;
+.verify-email-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 16px;
+    background: rgba(0, 212, 255, 0.1);
+    border: 1px solid rgba(0, 212, 255, 0.25);
+    border-radius: 20px;
     color: var(--cyan);
-    font-size: 1rem;
+    font-weight: 600;
+    font-size: 0.9rem;
+    margin-top: 8px;
 }
 
 .verify-steps {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 0;
     margin: 24px 0;
-    padding: 20px;
-    background: var(--bg-elevated);
-    border-radius: 12px;
-    border: 1px solid var(--border-subtle);
+    padding: 0;
+    background: transparent;
+    border: none;
 }
 
 .verify-step {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 16px;
+    padding: 16px;
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-subtle);
+    border-radius: 12px;
+    text-align: left;
+}
+
+.verify-step-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.verify-step-text strong {
     font-size: 0.9rem;
-    color: var(--text-secondary);
+    color: var(--text-primary);
+}
+
+.verify-step-text span {
+    font-size: 0.8rem;
+    color: var(--text-muted);
 }
 
 .verify-step-num {
-    width: 28px;
-    height: 28px;
+    width: 32px;
+    height: 32px;
     border-radius: 50%;
     background: var(--gradient-primary);
     color: white;
@@ -1877,6 +1977,35 @@ select option:checked {
     font-weight: 700;
     font-size: 0.85rem;
     flex-shrink: 0;
+    box-shadow: 0 0 12px rgba(0, 212, 255, 0.3);
+}
+
+.verify-step-divider {
+    width: 2px;
+    height: 16px;
+    margin-left: 30px;
+    background: linear-gradient(to bottom, var(--cyan), transparent);
+    opacity: 0.4;
+}
+
+.btn-verify {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    font-size: 1rem;
+    padding: 14px;
+}
+
+.verify-footer {
+    margin-top: 20px;
+    text-align: center;
+}
+
+.verify-footer p {
+    font-size: 0.8rem;
+    color: var(--text-dim);
+    margin-bottom: 4px;
 }
 
 .btn-outline {
@@ -1904,6 +2033,13 @@ select option:checked {
     opacity: 0.5;
     cursor: not-allowed;
 }
+
+@media (max-width: 480px) {
+    .pw-rules-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
 
 /* ═══════════════════════════════════════════════════════════════════════════
    ⏳ AUTH LOADING
