@@ -60,7 +60,7 @@ function LandingPage() {
             <nav className="landing-nav">
                 <div className="landing-nav-inner">
                     <div className="landing-logo">
-                        <img src="/wise-profit-logo.png" alt="Wise Profit" className="landing-logo-img" />
+                        <img src="/wise-profit-logo.jpg" alt="Wise Profit" className="landing-logo-img" />
                         <span>WISE PROFIT</span>
                     </div>
                     <div className="landing-nav-links">
@@ -233,7 +233,7 @@ function LandingPage() {
                 <div className="landing-footer-inner">
                     <div className="footer-brand">
                         <div className="landing-logo">
-                            <img src="/wise-profit-logo.png" alt="Wise Profit" className="landing-logo-img" />
+                            <img src="/wise-profit-logo.jpg" alt="Wise Profit" className="landing-logo-img" />
                             <span>WISE PROFIT</span>
                         </div>
                         <p>AI-powered crypto trading bot.</p>
