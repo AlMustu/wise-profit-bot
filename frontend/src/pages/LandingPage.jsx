@@ -43,9 +43,9 @@ function LandingPage() {
 
     const stats = [
         { value: '24/7', label: 'Automated Trading' },
-        { value: '100+', label: 'Trading Pairs' },
+        { value: '200+', label: 'Trading Pairs' },
         { value: '<1s', label: 'Execution Speed' },
-        { value: '30+', label: 'AI Modules' }
+        { value: '100+', label: 'AI Modules' }
     ];
 
     const steps = [
@@ -60,10 +60,8 @@ function LandingPage() {
             <nav className="landing-nav">
                 <div className="landing-nav-inner">
                     <div className="landing-logo">
-                        <div className="landing-logo-icon">
-                            <TrendingUp size={22} />
-                        </div>
-                        <span>ALADDIN</span>
+                        <img src="/wise-profit-logo.png" alt="Wise Profit" className="landing-logo-img" />
+                        <span>WISE PROFIT</span>
                     </div>
                     <div className="landing-nav-links">
                         <a href="#features">Features</a>
@@ -99,12 +97,12 @@ function LandingPage() {
                         <span className="gradient-text"> Artificial Intelligence</span>
                     </h1>
                     <p className="hero-subtitle">
-                        Aladdin uses 30+ AI modules to analyze markets, track whale movements,
+                        Wise Profit uses 100+ AI modules to analyze markets, track whale movements,
                         and execute trades 24/7 — so you don't have to.
                     </p>
                     <div className="hero-cta">
                         <button className="btn-primary btn-lg" onClick={() => navigate('/login?mode=register')}>
-                            Start Trading Free <ArrowRight size={18} />
+                            Start 7-Day Free Trial <ArrowRight size={18} />
                         </button>
                         <button className="btn-outline btn-lg" onClick={() => navigate('/demo')}>
                             View Live Demo
@@ -200,10 +198,10 @@ function LandingPage() {
                                 <span className="price-period">/month</span>
                             </div>
                             <ul className="pricing-features">
-                                <li><Star size={16} /> All 100+ trading pairs</li>
+                                <li><Star size={16} /> All 200+ trading pairs</li>
                                 <li><BarChart3 size={16} /> Full live dashboard</li>
                                 <li><Shield size={16} /> Advanced risk management</li>
-                                <li><Brain size={16} /> All 30+ AI modules</li>
+                                <li><Brain size={16} /> All 100+ AI modules</li>
                                 <li><Globe size={16} /> Full whale tracking</li>
                                 <li><Zap size={16} /> Telegram alerts</li>
                                 <li><Lock size={16} /> Priority support</li>
@@ -211,6 +209,7 @@ function LandingPage() {
                             <button className="btn-primary btn-block" onClick={() => navigate('/login?mode=register')}>
                                 Start 7-Day Trial
                             </button>
+                            <p className="pricing-trial-note">Card required. Auto-renews at $49/mo after trial.</p>
                         </div>
                     </div>
                 </div>
@@ -221,7 +220,7 @@ function LandingPage() {
                 <div className="section-inner">
                     <div className="cta-card">
                         <h2>Ready to Trade with AI?</h2>
-                        <p>Join thousands of traders using Aladdin to automate their crypto profits.</p>
+                        <p>Join thousands of traders using Wise Profit to automate their crypto profits.</p>
                         <button className="btn-primary btn-lg" onClick={() => navigate('/login?mode=register')}>
                             Create Free Account <ArrowRight size={18} />
                         </button>
@@ -234,8 +233,8 @@ function LandingPage() {
                 <div className="landing-footer-inner">
                     <div className="footer-brand">
                         <div className="landing-logo">
-                            <div className="landing-logo-icon"><TrendingUp size={18} /></div>
-                            <span>ALADDIN</span>
+                            <img src="/wise-profit-logo.png" alt="Wise Profit" className="landing-logo-img" />
+                            <span>WISE PROFIT</span>
                         </div>
                         <p>AI-powered crypto trading bot.</p>
                     </div>
@@ -255,7 +254,7 @@ function LandingPage() {
                     </div>
                 </div>
                 <div className="footer-bottom">
-                    <p>© 2026 Aladdin. Trading cryptocurrencies involves risk. Past performance is not indicative of future results.</p>
+                    <p>© 2026 Wise Profit. Trading cryptocurrencies involves risk. Past performance is not indicative of future results.</p>
                 </div>
             </footer>
         </div>

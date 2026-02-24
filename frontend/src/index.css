@@ -993,15 +993,19 @@ select option:checked {
     color: var(--text-primary);
 }
 
-.landing-logo-icon {
+.landing-logo-img {
     width: 36px;
     height: 36px;
-    background: var(--gradient-primary);
     border-radius: 10px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: white;
+    object-fit: contain;
+}
+
+.pricing-trial-note {
+    margin-top: 10px;
+    font-size: 0.75rem;
+    color: var(--text-muted, #888);
+    text-align: center;
+    opacity: 0.8;
 }
 
 .landing-nav-links {

@@ -16,8 +16,8 @@ function Header() {
     return (
         <header className="header">
             <div>
-                <h1 className="header-title">ALADDIN</h1>
-                <p className="header-subtitle">AUTONOMOUS CRYPTO TRADING • 30+ AI MODULES • REAL-TIME EXECUTION</p>
+                <h1 className="header-title">WISE PROFIT</h1>
+                <p className="header-subtitle">AUTONOMOUS CRYPTO TRADING • 100+ AI MODULES • REAL-TIME EXECUTION</p>
             </div>
             {isAuthenticated && user && (
                 <div className="user-menu" onClick={() => setShowMenu(!showMenu)}>

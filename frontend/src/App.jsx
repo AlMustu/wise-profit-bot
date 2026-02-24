@@ -92,7 +92,7 @@ function AppRoutes() {
         return (
             <div className="auth-loading">
                 <div className="loading-spinner" />
-                <p>Initializing Aladdin...</p>
+                <p>Initializing Wise Profit...</p>
             </div>
         );
     }
