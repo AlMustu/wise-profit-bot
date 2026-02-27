@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import TradingViewChart from '../components/TradingViewChart';
 
 // ═══════════════════════════════════════════════════
 // BACKTEST ENGINE — Advanced Strategy Backtesting
@@ -258,10 +259,74 @@ function BacktestEngine() {
 
     const tabs = [
         { id: 'overview', label: '📊 Overview' },
+        { id: 'visual', label: '📈 Visual Chart' },
         { id: 'trades', label: '📋 Trade Log' },
         { id: 'monte-carlo', label: '🎲 Monte Carlo' },
         { id: 'walk-forward', label: '🔄 Walk-Forward' },
     ];
+
+    // Process Data for TradingView
+    const processChartData = () => {
+        if (!results || !results.market_data) return { candles: [], markers: [] };
+
+        try {
+            // Format Candles: { time, open, high, low, close }
+            const candles = results.market_data.map(d => ({
+                time: Math.floor(new Date(d.timestamp).getTime() / 1000),
+                open: d.open,
+                high: d.high,
+                low: d.low,
+                close: d.close
+            })).sort((a, b) => a.time - b.time);
+
+            // Format Markers (Trades)
+            const markers = [];
+            if (results.trades) {
+                results.trades.forEach(t => {
+                    if (t.entry_time) {
+                        markers.push({
+                            time: Math.floor(new Date(t.entry_time).getTime() / 1000),
+                            position: 'belowBar',
+                            color: '#00ff88',
+                            shape: 'arrowUp',
+                            text: `BUY @ $${t.entry_price}`
+                        });
+                    }
+                    if (t.exit_time) {
+                        markers.push({
+                            time: Math.floor(new Date(t.exit_time).getTime() / 1000),
+                            position: 'aboveBar',
+                            color: t.pnl >= 0 ? '#00d4ff' : '#ff4757',
+                            shape: 'arrowDown',
+                            text: `SELL @ $${t.exit_price}\n${t.pnl_pct}%`
+                        });
+                    }
+                });
+            }
+
+            // Sort markers chronologically (Lightweight Charts requires it)
+            markers.sort((a, b) => a.time - b.time);
+
+            // Remove exact duplicate times for markers (another Lightweight Charts quirk)
+            const uniqueMarkers = [];
+            const seenTimes = new Set();
+            for (const m of markers) {
+                // Slight hack: add 1s to exit if it matches entry exactly (rare but possible on 1m chart)
+                let t = m.time;
+                while (seenTimes.has(t)) t++;
+                m.time = t;
+                seenTimes.add(t);
+                uniqueMarkers.push(m);
+            }
+
+            return { candles, markers: uniqueMarkers };
+        } catch (e) {
+            console.error("Error formatting chart data:", e);
+            return { candles: [], markers: [] };
+        }
+    };
+
+    const chartData = activeTab === 'visual' ? processChartData() : { candles: [], markers: [] };
 
     // ═══════════════ RENDER ═══════════════
     return (
@@ -581,6 +646,42 @@ function BacktestEngine() {
                                             </tbody>
                                         </table>
                                     </div>
+                                </div>
+                            )}
+                        </div>
+                    )}
+
+                    {/* ══════ VISUAL CHART (PHASE 5.3) ══════ */}
+                    {activeTab === 'visual' && (
+                        <div className="animate-fade-in glass-card" style={{ padding: '20px' }}>
+                            <div style={{ marginBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                <div style={{ fontWeight: '700', fontSize: '1.2rem' }}>
+                                    Candlestick Execution Viewer <span style={{ color: '#00d4ff', fontSize: '0.9rem' }}>({symbol})</span>
+                                </div>
+                                <div style={{ fontSize: '0.8rem', color: '#606080' }}>
+                                    <span style={{ color: '#00ff88' }}>▲</span> BUY &nbsp;&nbsp;&nbsp;
+                                    <span style={{ color: '#ff4757' }}>▼</span> SELL (Loss) &nbsp;&nbsp;&nbsp;
+                                    <span style={{ color: '#00d4ff' }}>▼</span> SELL (Profit)
+                                </div>
+                            </div>
+
+                            {chartData.candles.length > 0 ? (
+                                <TradingViewChart
+                                    data={chartData.candles}
+                                    markers={chartData.markers}
+                                    colors={{
+                                        backgroundColor: '#0a0a0f',
+                                        textColor: '#a0a0c0',
+                                        gridColor: 'rgba(255,255,255,0.05)',
+                                        upColor: '#00ff88',
+                                        downColor: '#ff4757'
+                                    }}
+                                />
+                            ) : (
+                                <div style={{ textAlign: 'center', padding: '60px', color: '#a0a0c0' }}>
+                                    <div style={{ fontSize: '2rem', marginBottom: '10px' }}>⚠️</div>
+                                    <div>No market data available for the visual chart.</div>
+                                    <div style={{ fontSize: '0.8rem', marginTop: '6px' }}>Ensure the backend API returns `market_data` array.</div>
                                 </div>
                             )}
                         </div>

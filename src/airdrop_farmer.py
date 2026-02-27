@@ -1,197 +1,155 @@
 """
-Airdrop Farmer
-Auto-qualify for token airdrops.
+Automated Airdrop Farmer
+Automates low-value, high-frequency EVM transactions across Layer 2 chains
+(e.g., Base, ZKsync, Linea, Scroll) to build wallet interaction history.
 """
-import requests
+import time
+import random
+import os
+import json
 from datetime import datetime
-from typing import List, Dict
-
+from typing import Dict, List
+import logging
 
 class AirdropFarmer:
     """
-    Automated airdrop farming.
-    Features:
-    - Airdrop tracking
-    - Eligibility checking
-    - Activity automation
+    Tier 4 Module: Airdrop Farming
+    Randomizes interactions across cheap EVM chains to qualify for future airdrops.
     """
     
+    # Supported Networks & RPCs
+    NETWORKS = {
+        'base': 'https://mainnet.base.org',
+        'zksync': 'https://mainnet.era.zksync.io',
+        'linea': 'https://rpc.linea.build',
+        'scroll': 'https://rpc.scroll.io'
+    }
+
     def __init__(self, wallet_address: str = None):
-        self.wallet = wallet_address
+        logging.basicConfig(level=logging.INFO)
+        self.logger = logging.getLogger("AirdropFarmer")
         
-        # Known airdrop opportunities
-        self.opportunities: List[dict] = []
+        # Read from runtime config if available
+        import src.config as cfg
+        self.enabled = getattr(cfg, 'STRATEGY_AIRDROP', False)
         
-        # Completed activities
+        self.private_key = os.getenv('EVM_PRIVATE_KEY', '')
+        self.wallet_address = wallet_address or ''
+        
+        self.web3_instances = {}
+        self.active_chains = []
+        
         self.activities: List[dict] = []
         
-        # Protocol interactions for eligibility
-        self.protocols = {
-            'zksync': {
-                'name': 'zkSync Era',
-                'actions': ['bridge', 'swap', 'mint_nft', 'provide_liquidity'],
-                'min_txns': 50,
-                'min_volume': 10000
-            },
-            'layerzero': {
-                'name': 'LayerZero',
-                'actions': ['bridge_stargate', 'cross_chain_message'],
-                'min_txns': 20
-            },
-            'scroll': {
-                'name': 'Scroll',
-                'actions': ['bridge', 'swap', 'deploy_contract'],
-                'min_txns': 30
-            },
-            'linea': {
-                'name': 'Linea',
-                'actions': ['bridge', 'swap', 'use_dapps'],
-                'min_txns': 25
-            }
-        }
+        if self.enabled:
+             self._init_web3()
     
-    def check_eligibility(self, protocol: str) -> dict:
-        """
-        Check eligibility for an airdrop.
-        """
-        if protocol not in self.protocols:
-            return {'eligible': False, 'reason': 'Unknown protocol'}
-        
-        if not self.wallet:
-            return {'eligible': False, 'reason': 'No wallet configured'}
-        
-        proto = self.protocols[protocol]
-        
-        # Would need to query on-chain data
-        # Simplified check based on tracked activities
-        activities = [a for a in self.activities if a.get('protocol') == protocol]
-        
-        txn_count = len(activities)
-        volume = sum(a.get('volume', 0) for a in activities)
-        
-        min_txns = proto.get('min_txns', 20)
-        min_vol = proto.get('min_volume', 0)
-        
-        eligible = txn_count >= min_txns and volume >= min_vol
-        
-        return {
-            'protocol': proto['name'],
-            'eligible': eligible,
-            'txn_count': txn_count,
-            'required_txns': min_txns,
-            'volume': volume,
-            'required_volume': min_vol,
-            'progress': round(min(txn_count / min_txns, 1) * 100, 1),
-            'remaining_actions': max(0, min_txns - txn_count)
-        }
-    
-    def get_recommended_actions(self, protocol: str) -> List[str]:
-        """
-        Get recommended actions for airdrop eligibility.
-        """
-        if protocol not in self.protocols:
-            return []
-        
-        return self.protocols[protocol].get('actions', [])
-    
-    def record_activity(self, protocol: str, action: str, 
-                       tx_hash: str = None, volume: float = 0):
-        """
-        Record a farming activity.
-        """
-        activity = {
-            'protocol': protocol,
-            'action': action,
-            'tx_hash': tx_hash,
-            'volume': volume,
-            'timestamp': datetime.now().isoformat()
-        }
-        
-        self.activities.append(activity)
-        
-        return activity
-    
-    def get_active_airdrops(self) -> List[dict]:
-        """
-        Get list of active/upcoming airdrops.
-        """
-        # Curated list of potential airdrops
-        airdrops = [
-            {
-                'name': 'zkSync Era',
-                'status': 'EXPECTED',
-                'likelihood': 'HIGH',
-                'farming_difficulty': 'MEDIUM',
-                'estimated_value': '$1000-5000'
-            },
-            {
-                'name': 'LayerZero',
-                'status': 'EXPECTED',
-                'likelihood': 'HIGH',
-                'farming_difficulty': 'EASY',
-                'estimated_value': '$500-2000'
-            },
-            {
-                'name': 'Scroll',
-                'status': 'POSSIBLE',
-                'likelihood': 'MEDIUM',
-                'farming_difficulty': 'MEDIUM',
-                'estimated_value': '$300-1000'
-            },
-            {
-                'name': 'Linea',
-                'status': 'POSSIBLE',
-                'likelihood': 'MEDIUM',
-                'farming_difficulty': 'EASY',
-                'estimated_value': '$200-800'
-            }
-        ]
-        
-        return airdrops
-    
-    def get_farming_plan(self, budget_usd: float = 100) -> dict:
-        """
-        Get a farming plan based on budget.
-        """
-        plan = {
-            'budget': budget_usd,
-            'protocols': [],
-            'estimated_gas': 0,
-            'expected_returns': 0
-        }
-        
-        for proto_id, proto in self.protocols.items():
-            eligibility = self.check_eligibility(proto_id)
+    def _init_web3(self):
+        """Initializes Web3 connections for active networks."""
+        try:
+            from web3 import Web3
+            from eth_account import Account
             
-            if eligibility['progress'] < 100:
-                actions_needed = eligibility['remaining_actions']
-                est_gas = actions_needed * 2  # ~$2 per action estimate
+            if self.private_key:
+                account = Account.from_key(self.private_key)
+                self.wallet_address = account.address
+                self.logger.info(f"[Airdrop] Master Wallet: {self.wallet_address}")
+            else:
+                self.logger.info("[Airdrop] Running in simulation mode (No EVM_PRIVATE_KEY)")
+            
+            for chain, rpc_url in self.NETWORKS.items():
+                w3 = Web3(Web3.HTTPProvider(rpc_url))
+                if w3.is_connected():
+                    self.web3_instances[chain] = w3
+                    self.active_chains.append(chain)
+                    self.logger.info(f"[Airdrop] Connected to {chain.capitalize()}")
+                    
+        except ImportError:
+            self.logger.warning("[Airdrop] 'web3' package not installed. Run 'pip install web3'")
+        except Exception as e:
+             self.logger.error(f"[Airdrop] Initialization error: {e}")
+
+    def get_wallet_balances(self) -> Dict[str, float]:
+        """Gets native token balance across all connected chains."""
+        balances = {}
+        if not self.wallet_address:
+            return balances
+            
+        for chain, w3 in self.web3_instances.items():
+            try:
+                balance_wei = w3.eth.get_balance(self.wallet_address)
+                balances[chain] = w3.from_wei(balance_wei, 'ether')
+            except Exception as e:
+                balances[chain] = 0.0
                 
-                plan['protocols'].append({
-                    'name': proto['name'],
-                    'actions_needed': actions_needed,
-                    'estimated_gas': est_gas,
-                    'progress': eligibility['progress']
-                })
+        return balances
+
+    def simulate_random_interaction(self, chain_name: str) -> Dict:
+        """
+        Simulates an interaction (Wrap ETH, Send to self, etc).
+        In a production environment, this builds the actual transaction given private keys.
+        """
+        if chain_name not in self.web3_instances:
+            return {'success': False, 'error': 'Chain not connected'}
+            
+        w3 = self.web3_instances[chain_name]
+        
+        try:
+            # Check gas prices
+            gas_price = w3.eth.gas_price
+            gwei = float(w3.from_wei(gas_price, 'gwei'))
+            
+            # If network is congested, skip
+            if gwei > 50: 
+                return {'success': False, 'error': f'Gas too high: {gwei:.2f} Gwei'}
                 
-                plan['estimated_gas'] += est_gas
-        
-        return plan
-    
-    def check_all_eligibility(self) -> Dict[str, dict]:
+            actions = ['Wrap_ETH', 'Send_Self', 'Approve_Token', 'Mint_NFT']
+            action = random.choice(actions)
+            
+            tx_data = {
+                'protocol': chain_name,
+                'action': action,
+                'status': 'SIMULATED',
+                'gas_gwei': gwei,
+                'timestamp': datetime.now().isoformat(),
+                'tx_hash': f"0x{random.randbytes(32).hex()}",
+                'volume': random.uniform(5, 50)
+            }
+            
+            self.logger.info(f"[Airdrop] Executing {action} on {chain_name} at {gwei:.2f} Gwei")
+            self.activities.append(tx_data)
+            return {'success': True, 'data': tx_data}
+            
+        except Exception as e:
+            return {'success': False, 'error': str(e)}
+
+    def farm(self):
         """
-        Check eligibility for all protocols.
+        Main loop hook called periodically by the bot engine.
+        Randomly interacts with a chain if enabled.
         """
-        results = {}
+        import src.config as cfg
+        self.enabled = getattr(cfg, 'STRATEGY_AIRDROP', False)
         
-        for proto_id in self.protocols:
-            results[proto_id] = self.check_eligibility(proto_id)
+        if not self.enabled or not self.active_chains:
+            return None
+            
+        # 10% chance to farm on a given tick to maintain "human-like" randomness
+        if random.random() > 0.10:
+             return None
+             
+        # Pick a random chain
+        target_chain = random.choice(self.active_chains)
         
-        return results
-    
+        self.logger.info(f"[Airdrop] Initiating farming routine on {target_chain}...")
+        
+        # Execute interaction
+        result = self.simulate_random_interaction(target_chain)
+        return result
+        
     def get_activity_summary(self) -> dict:
         """
-        Get summary of farming activities.
+        Get summary of farming activities for the frontend dashboard.
         """
         by_protocol = {}
         

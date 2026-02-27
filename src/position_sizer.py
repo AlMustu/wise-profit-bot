@@ -152,23 +152,38 @@ class PositionSizer:
     
     def get_volatility_adjustment(self, df=None) -> float:
         """
-        Calculate volatility adjustment factor.
-        Returns 1.0 for normal, 0.5 for high volatility.
+        Calculate Volatility Targeting factor using ATR (Average True Range).
+        Maintains constant portfolio heat by reducing size when ATR is high.
         """
-        if df is None or len(df) < 20:
+        if df is None or len(df) < 20 or not all(k in df.columns for k in ['high', 'low', 'close']):
             return 1.0
         
         try:
-            returns = df['close'].pct_change().dropna()
-            volatility = returns.std()
+            # Calculate ATR (14 period)
+            high_low = df['high'] - df['low']
+            high_close = (df['high'] - df['close'].shift()).abs()
+            low_close = (df['low'] - df['close'].shift()).abs()
             
-            if volatility > self.high_vol_threshold:
-                return self.high_vol_reduction
-            elif volatility > self.high_vol_threshold * 0.7:
-                return 0.75  # Moderate reduction
+            ranges = pd.concat([high_low, high_close, low_close], axis=1)
+            true_range = np.max(ranges, axis=1)
+            atr = true_range.rolling(14).mean().iloc[-1]
+            
+            current_price = df['close'].iloc[-1]
+            atr_pct = atr / current_price if current_price > 0 else 0
+            
+            # Institutional Volatility Targeting:
+            # If ATR% is higher than our threshold (e.g., normal market is 2% ATR)
+            # We scale down linearly. E.g., if ATR is 6%, we trade 1/3 the normal size.
+            target_atr_pct = 0.02
+            
+            if atr_pct > target_atr_pct:
+                adj = target_atr_pct / atr_pct
+                # Cap reduction to max 80% decrease so we don't completely halt on spikes unless necessary
+                return max(0.2, min(1.0, adj))
             
             return 1.0
-        except:
+        except Exception as e:
+            print(f"[SIZER] ATR Volatility calculation failed: {e}")
             return 1.0
     
     def calculate_position_size(self, 

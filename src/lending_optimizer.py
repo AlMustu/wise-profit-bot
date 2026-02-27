@@ -1,35 +1,42 @@
 """
-Lending Optimizer
-Find best lending/borrowing rates across DeFi.
+DeFi Lending Optimizer
+Rotates idle stablecoins into the highest yielding DeFi protocols.
 """
 import requests
+import logging
 from datetime import datetime
 from typing import List
 
 
 class LendingOptimizer:
     """
-    Optimize lending across DeFi protocols.
-    Features:
-    - Rate comparison
-    - Auto-rebalancing
-    - Yield optimization
+    Tier 4 Module: DeFi Lending Optimizer
+    Finds the best stablecoin yields on Aave/Compound and rotates capital.
     """
     
     def __init__(self):
-        # DefiLlama API
+        logging.basicConfig(level=logging.INFO)
+        self.logger = logging.getLogger("LendingOptimizer")
+        
+        # DefiLlama Yields API
         self.yields_url = "https://yields.llama.fi/pools"
         
         # Tracked positions
         self.positions: List[dict] = []
         
-        # Min APY threshold
+        # Risk thresholds
         self.min_apy = 3.0
+        self.min_tvl_usd = 50_000_000 # Only safe, deep pools
+        
+        import src.config as cfg
+        self.enabled = getattr(cfg, 'STRATEGY_LENDING', False)
     
     def get_lending_rates(self, asset: str = 'USDC') -> List[dict]:
         """
-        Get lending rates across protocols.
+        Get lending rates across top protocols.
         """
+        if not self.enabled: return []
+            
         try:
             response = requests.get(self.yields_url, timeout=15)
             data = response.json()
@@ -47,169 +54,69 @@ class LendingOptimizer:
                     continue
                 
                 apy = pool.get('apy', 0)
+                tvl = pool.get('tvlUsd', 0)
                 
-                if apy >= self.min_apy:
+                if apy >= self.min_apy and tvl >= self.min_tvl_usd:
                     rates.append({
                         'protocol': pool.get('project'),
                         'chain': pool.get('chain'),
                         'symbol': pool.get('symbol'),
                         'apy': round(apy, 2),
-                        'tvl': pool.get('tvlUsd', 0),
+                        'tvl': tvl,
                         'pool_id': pool.get('pool')
                     })
             
-            return sorted(rates, key=lambda x: x['apy'], reverse=True)[:20]
+            return sorted(rates, key=lambda x: x['apy'], reverse=True)[:10]
             
         except Exception as e:
-            return [{'error': str(e)}]
-    
-    def get_borrowing_rates(self, asset: str = 'USDC') -> List[dict]:
+            self.logger.error(f"[Lending] API Error: {e}")
+            return []
+
+    def execute_rotation(self, current_idle_usd: float, asset: str = 'USDC') -> dict:
         """
-        Get borrowing rates across protocols.
+        Executes a capital rotation to the highest yielding safe pool.
         """
-        try:
-            response = requests.get(self.yields_url, timeout=15)
-            data = response.json()
+        import src.config as cfg
+        self.enabled = getattr(cfg, 'STRATEGY_LENDING', False)
+        
+        if not self.enabled or current_idle_usd < 100:
+            return {'success': False, 'reason': 'Disabled or insufficient capital'}
             
-            rates = []
-            
-            for pool in data.get('data', []):
-                symbol = pool.get('symbol', '').upper()
-                
-                if asset.upper() not in symbol:
-                    continue
-                
-                borrow_apy = pool.get('apyBorrow')
-                
-                if borrow_apy is not None:
-                    rates.append({
-                        'protocol': pool.get('project'),
-                        'chain': pool.get('chain'),
-                        'symbol': pool.get('symbol'),
-                        'borrow_apy': round(abs(borrow_apy), 2),
-                        'tvl': pool.get('tvlUsd', 0)
-                    })
-            
-            return sorted(rates, key=lambda x: x['borrow_apy'])[:20]  # Lowest first
-            
-        except Exception as e:
-            return [{'error': str(e)}]
-    
-    def find_best_yield(self, asset: str, amount_usd: float) -> dict:
-        """
-        Find best yield opportunity for an asset.
-        """
         rates = self.get_lending_rates(asset)
-        
-        if not rates or 'error' in rates[0]:
-            return {'error': 'Could not fetch rates'}
-        
+        if not rates:
+            return {'success': False, 'reason': 'No safe yields found'}
+            
         best = rates[0]
         
-        daily_yield = amount_usd * (best['apy'] / 365 / 100)
-        monthly_yield = daily_yield * 30
-        yearly_yield = amount_usd * (best['apy'] / 100)
-        
-        return {
-            'asset': asset,
-            'amount': amount_usd,
-            'best_protocol': best['protocol'],
-            'chain': best['chain'],
-            'apy': best['apy'],
-            'daily_yield': round(daily_yield, 2),
-            'monthly_yield': round(monthly_yield, 2),
-            'yearly_yield': round(yearly_yield, 2)
-        }
-    
-    def find_arbitrage(self, asset: str = 'USDC') -> dict:
-        """
-        Find lending/borrowing arbitrage opportunities.
-        """
-        lending = self.get_lending_rates(asset)
-        borrowing = self.get_borrowing_rates(asset)
-        
-        if not lending or not borrowing:
-            return {'opportunity': False}
-        
-        if 'error' in lending[0] or 'error' in borrowing[0]:
-            return {'error': 'Could not fetch rates'}
-        
-        best_lend = lending[0]['apy']
-        cheapest_borrow = borrowing[0]['borrow_apy']
-        
-        spread = best_lend - cheapest_borrow
-        
-        if spread > 0:
-            return {
-                'opportunity': True,
-                'spread': round(spread, 2),
-                'lend_at': {
-                    'protocol': lending[0]['protocol'],
-                    'chain': lending[0]['chain'],
-                    'apy': best_lend
-                },
-                'borrow_from': {
-                    'protocol': borrowing[0]['protocol'],
-                    'chain': borrowing[0]['chain'],
-                    'apy': cheapest_borrow
-                },
-                'strategy': 'Borrow, deposit, earn spread'
-            }
-        
-        return {'opportunity': False, 'spread': round(spread, 2)}
-    
-    def add_position(self, protocol: str, chain: str, asset: str,
-                    amount: float, apy: float, position_type: str = 'lend'):
-        """
-        Track a lending/borrowing position.
-        """
-        position = {
-            'id': f"pos_{len(self.positions)}",
-            'protocol': protocol,
-            'chain': chain,
-            'asset': asset,
-            'amount': amount,
-            'apy': apy,
-            'type': position_type,
-            'opened': datetime.now().isoformat()
+        # Check against current positions
+        if self.positions:
+             current_pos = self.positions[0]
+             # Only rotate if the new APY is at least 2% better (covers gas fees)
+             if best['apy'] < current_pos['apy'] + 2.0:
+                  return {'success': False, 'reason': 'Yield spread too low to justify gas fees'}
+                  
+        # Emulate withdrawal from old pool
+        if self.positions:
+             old = self.positions.pop()
+             self.logger.info(f"[🏦 LENDING] Withdrew ${old['amount']:.2f} from {old['protocol']} ({old['chain']})")
+             
+        # Emulate deposit to new pool
+        new_position = {
+             'id': f"pos_{len(self.positions)}",
+             'protocol': best['protocol'],
+             'chain': best['chain'],
+             'asset': asset,
+             'amount': current_idle_usd,
+             'apy': best['apy'],
+             'type': 'lend',
+             'opened': datetime.now().isoformat()
         }
         
-        self.positions.append(position)
-        return position
-    
-    def check_rebalance(self) -> List[dict]:
-        """
-        Check if positions should be rebalanced for better rates.
-        """
-        recommendations = []
+        self.positions.append(new_position)
+        self.logger.info(f"[🏦 LENDING] Rotated ${current_idle_usd:.2f} into {best['protocol']} ({best['chain']}) at {best['apy']}% APY")
         
-        for position in self.positions:
-            if position['type'] != 'lend':
-                continue
-            
-            current_apy = position['apy']
-            asset = position['asset']
-            
-            # Get current best rates
-            rates = self.get_lending_rates(asset)
-            
-            if rates and 'error' not in rates[0]:
-                best_apy = rates[0]['apy']
-                
-                # Recommend if 20%+ better rate available
-                if best_apy > current_apy * 1.2:
-                    recommendations.append({
-                        'position_id': position['id'],
-                        'current_protocol': position['protocol'],
-                        'current_apy': current_apy,
-                        'best_protocol': rates[0]['protocol'],
-                        'best_apy': best_apy,
-                        'improvement': round(best_apy - current_apy, 2),
-                        'action': 'REBALANCE'
-                    })
+        return {'success': True, 'position': new_position}
         
-        return recommendations
-    
     def get_portfolio_yield(self) -> dict:
         """
         Calculate total portfolio yield.

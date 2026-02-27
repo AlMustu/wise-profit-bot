@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, AreaChart, Area, PieChart, Pie, Cell } from 'recharts';
+import SwarmBoardroom from '../components/SwarmBoardroom';
 
 function CommandCenter({ stats }) {
     const [signals, setSignals] = useState([]);
@@ -13,6 +14,33 @@ function CommandCenter({ stats }) {
     const [killing, setKilling] = useState(false);
     const refreshInterval = useRef(null);
     const { getToken } = useAuth();
+
+    // Emergency Kill Switch Logic
+    const handleKillAllTrades = async () => {
+        if (!window.confirm("EMERGENCY KILL: Are you sure you want to market sell all active positions?")) return;
+        setKilling(true);
+        try {
+            const token = await getToken();
+            const res = await fetch('/api/kill-switch', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`
+                }
+            });
+            const data = await res.json();
+            if (res.ok) {
+                alert(`SUCCESS: ${data.message} | Realized PnL: $${data.total_pnl}`);
+            } else {
+                alert(`ERROR: ${data.error || 'Failed to execute kill switch'}`);
+            }
+        } catch (e) {
+            console.error("Kill switch error:", e);
+            alert("Emergency abort failed: " + e.message);
+        } finally {
+            setKilling(false);
+        }
+    };
 
     // Manual Scan State
     const [scanSymbol, setScanSymbol] = useState("");
@@ -599,6 +627,11 @@ function CommandCenter({ stats }) {
                         ))}
                     </div>
                 </div>
+            </div>
+
+            {/* Phase 9.4: Swarm Boardroom (Full Width) */}
+            <div className="mb-6 h-[450px]">
+                <SwarmBoardroom />
             </div>
 
             {/* Signal Feed */}

@@ -170,6 +170,94 @@ def health_check():
         "version": "DEBUG-VERIFIER-5140-GHOST-BUSTER"
     })
 
+# ============ PHASE 9.4: SWARM BOARDROOM API ============
+
+@app.route('/api/swarm/logs', methods=['GET'])
+@login_required
+def get_swarm_logs():
+    """Returns the internal thoughts/debates of the Phase 9 AI Agents."""
+    try:
+        logs = []
+        if bot_instance:
+            # 1. Risk Officer Logs
+            if hasattr(bot_instance, 'risk_officer') and bot_instance.risk_officer:
+                if hasattr(bot_instance.risk_officer, 'last_veto_reason') and bot_instance.risk_officer.last_veto_reason:
+                    logs.append({
+                        'timestamp': time.time() * 1000,
+                        'agent': 'Risk Officer',
+                        'thought': f"VETO Issued: {bot_instance.risk_officer.last_veto_reason}",
+                        'level': 'warning'
+                    })
+                    
+            # 2. Alpha Analyst Logs
+            if hasattr(bot_instance, 'alpha_analyst') and bot_instance.alpha_analyst:
+                for log in bot_instance.alpha_analyst.debate_logs[-20:]: # Get last 20
+                    logs.append({
+                        'timestamp': log['timestamp'] * 1000,
+                        'agent': log['agent'],
+                        'thought': log['thought'],
+                        'level': 'info'
+                    })
+                    
+            # 3. Execution Agent Logs
+            if hasattr(bot_instance, 'execution_agent') and bot_instance.execution_agent:
+                for log in bot_instance.execution_agent.debate_logs[-20:]:
+                    logs.append({
+                        'timestamp': log['timestamp'] * 1000,
+                        'agent': log['agent'],
+                        'thought': log['thought'],
+                        'level': 'success' if 'complete' in log['thought'].lower() else 'info'
+                    })
+        
+        # Sort logs by timestamp descending (newest first)
+        logs.sort(key=lambda x: x['timestamp'], reverse=True)
+        return jsonify(logs[:50]) # Return max 50 recent logs
+        
+    except Exception as e:
+        print(f"Error fetching swarm logs: {e}")
+        return jsonify([])
+
+# ============ PHASE 10.4: RLHF TINDER API ============
+
+@app.route('/api/rlhf/proposals', methods=['GET'])
+@login_required
+def get_rlhf_proposals():
+    """Returns 5 daily high-conviction Phase 10 trades for user swiping."""
+    user = get_current_user()
+    if not user: return jsonify({'error': 'Unauthorized'}), 401
+    
+    uid = user['uid']
+    bot = _bot_manager.get_bot(uid)
+    if not bot or not hasattr(bot, 'rlhf_engine') or not bot.rlhf_engine:
+        # Fallback to standalone instance if bot not running
+        from src.rlhf_engine import RLHFEngine
+        fallback_engine = RLHFEngine()
+        return jsonify(fallback_engine.generate_daily_proposals(5))
+        
+    proposals = bot.rlhf_engine.generate_daily_proposals(5)
+    return jsonify(proposals)
+
+@app.route('/api/rlhf/swipe', methods=['POST'])
+@login_required
+def process_rlhf_swipe():
+    """Processes a user Swipe Right (Approve) or Swipe Left (Reject)."""
+    user = get_current_user()
+    if not user: return jsonify({'error': 'Unauthorized'}), 401
+    
+    uid = user['uid']
+    bot = _bot_manager.get_bot(uid)
+    if not bot or not hasattr(bot, 'rlhf_engine') or not bot.rlhf_engine:
+        return jsonify({'error': 'Bot not active'}), 400
+        
+    data = request.json
+    prop_id = data.get('id')
+    approved = data.get('approved')
+    traits = data.get('traits', {})
+    
+    new_weights = bot.rlhf_engine.process_feedback(prop_id, approved, traits)
+    return jsonify({'status': 'success', 'new_weights': new_weights})
+
+
 # ============ BOT CONTROL ROUTES ============
 
 @app.route('/api/bot/status', methods=['GET'])
@@ -639,6 +727,111 @@ def get_modules():
     
     return jsonify(modules)
 
+# Global news cache
+_news_cache = {'data': None, 'timestamp': 0}
+
+@app.route('/api/news', methods=['GET'])
+def get_news():
+    """Get aggregated breaking crypto news from RSS feeds."""
+    global _news_cache
+    import time as _time
+    
+    if _news_cache['data'] and (_time.time() - _news_cache['timestamp']) < 300:
+        return jsonify(_news_cache['data'])
+        
+    try:
+        from src.news_aggregator import NewsAggregator
+        agg = NewsAggregator()
+        news = agg.fetch_news(limit_per_feed=5)
+        
+        # Cache for 5 minutes
+        _news_cache = {'data': news, 'timestamp': _time.time()}
+        
+        return jsonify(news)
+    except Exception as e:
+        print(f"News error: {e}")
+        return jsonify([])
+
+_macro_dashboard_cache = {'data': None, 'timestamp': 0}
+
+@app.route('/api/macro-dashboard', methods=['GET'])
+def get_macro_dashboard():
+    """Get advanced macro data (DXY, SPY, ETF flows) for Phase 8.2 Dashboard."""
+    global _macro_dashboard_cache
+    import time as _time
+    
+    if _macro_dashboard_cache['data'] and (_time.time() - _macro_dashboard_cache['timestamp']) < 300:
+        return jsonify(_macro_dashboard_cache['data'])
+        
+    try:
+        from src.macro_dashboard import MacroDashboardData
+        mac = MacroDashboardData()
+        payload = mac.get_dashboard_payload()
+        
+        # Cache for 5 minutes
+        _macro_dashboard_cache = {'data': payload, 'timestamp': _time.time()}
+        
+        return jsonify(payload)
+    except Exception as e:
+        print(f"Macro Dashboard error: {e}")
+        return jsonify({})
+
+@app.route('/api/portfolio', methods=['GET'])
+def get_portfolio():
+    """Get aggregated portfolio data for the dashboard."""
+    try:
+        from src.portfolio_tracker import PortfolioTracker
+        from user_manager import db  # Use the main db instance
+        tracker = PortfolioTracker(db)
+        return jsonify(tracker.get_aggregated_portfolio())
+    except Exception as e:
+        print(f"Portfolio error: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/portfolio/tax-report', methods=['GET'])
+def get_tax_report():
+    """Generate and download a CSV tax report."""
+    try:
+        from src.portfolio_tracker import PortfolioTracker
+        from user_manager import db
+        from flask import Response
+        
+        tracker = PortfolioTracker(db)
+        csv_data = tracker.generate_tax_report_csv()
+        
+        return Response(
+            csv_data,
+            mimetype="text/csv",
+            headers={"Content-disposition": "attachment; filename=crypto_tax_report.csv"}
+        )
+    except Exception as e:
+        print(f"Tax Report error: {e}")
+        return jsonify({'error': str(e)}), 500
+
+@app.route('/api/alerts', methods=['GET'])
+def get_alerts():
+    """Get recent system alerts for the dashboard."""
+    try:
+        from src.alert_system import AlertSystem
+        from user_manager import db
+        alerter = AlertSystem(db)
+        return jsonify(alerter.get_unread_alerts(limit=50))
+    except Exception as e:
+        print(f"Alerts fetch error: {e}")
+        return jsonify([])
+
+@app.route('/api/alerts/clear', methods=['POST'])
+def clear_alerts():
+    """Mark all alerts as read."""
+    try:
+        from src.alert_system import AlertSystem
+        from user_manager import db
+        alerter = AlertSystem(db)
+        alerter.mark_all_read()
+        return jsonify({"status": "success"})
+    except Exception as e:
+        print(f"Clear alerts error: {e}")
+        return jsonify({"error": str(e)}), 500
 
 @app.route('/api/macro', methods=['GET'])
 def get_macro():
@@ -1073,6 +1266,16 @@ def get_config():
                             config['risk_per_trade'] = float(value)
                         elif key == 'STRATEGY_MTF_FILTER':
                             config['strategy_mtf_filter'] = value.lower() == 'true'
+                        
+                        # --- Phase 7 Exotic Toggles ---
+                        elif key == 'STRATEGY_AIRDROP':
+                            config['strategy_airdrop'] = value.lower() == 'true'
+                        elif key == 'STRATEGY_MEMECOIN':
+                            config['strategy_memecoin'] = value.lower() == 'true'
+                        elif key == 'STRATEGY_LENDING':
+                            config['strategy_lending'] = value.lower() == 'true'
+                        elif key == 'STRATEGY_PREDICTION':
+                            config['strategy_prediction'] = value.lower() == 'true'
         except Exception as e:
             print(f"[API] Error reading config: {e}")
     
@@ -1206,6 +1409,16 @@ def save_config():
         config_updates['STRATEGY_VOLUME'] = str(data['strategy_volume'])
     if 'weight_astro' in data:
         config_updates['WEIGHT_ASTRO'] = str(data['weight_astro'])
+        
+    # --- Phase 7 Exotic Toggles ---
+    if 'strategy_airdrop' in data:
+        config_updates['STRATEGY_AIRDROP'] = str(data['strategy_airdrop'])
+    if 'strategy_memecoin' in data:
+        config_updates['STRATEGY_MEMECOIN'] = str(data['strategy_memecoin'])
+    if 'strategy_lending' in data:
+        config_updates['STRATEGY_LENDING'] = str(data['strategy_lending'])
+    if 'strategy_prediction' in data:
+        config_updates['STRATEGY_PREDICTION'] = str(data['strategy_prediction'])
     
     # Write updated config
     try:
@@ -1320,6 +1533,79 @@ def get_ml_stats():
     if not bot: return jsonify({'error': 'Bot not initialized'}), 503
     
     return jsonify(bot.ml_scorer.get_model_stats())
+
+@app.route('/api/ai_brain/generate_strategy', methods=['POST'])
+@tier_required('premium')
+def generate_strategy():
+    """Use an LLM to generate a trading strategy from a natural language prompt."""
+    data = request.json or {}
+    prompt = data.get('prompt', '')
+    
+    if not prompt:
+        return jsonify({'success': False, 'error': 'No prompt provided'})
+        
+    try:
+        import google.generativeai as genai
+        import os
+        import re
+        
+        # In a real app, you'd pull this from secure config
+        # We will attempt to use an environment variable
+        api_key = os.environ.get("GEMINI_API_KEY")
+        if not api_key:
+            # Fallback to demo mode if no key is configured
+            return jsonify({
+                'success': True,
+                'message': 'DEMO MODE: Generated a sample strategy based on your prompt (No API key found).',
+                'strategy_name': 'ai_demo_strategy',
+                'code': "import pandas as pd\nimport numpy as np\n\ndef analyze(df, params={}):\n    df['signal'] = 0\n    df['score'] = 50.0\n    return df"
+            })
+            
+        genai.configure(api_key=api_key)
+        model = genai.GenerativeModel('gemini-3.1-pro')
+        
+        system_instructions = '''
+You are an expert quantitative trading developer. 
+Your task is to convert the user's natural language trading idea into a Python strategy function.
+The function MUST be named `analyze` and take `df` (a pandas DataFrame) and `params` (a dictionary) as arguments.
+It should return the modified dataframe containing the columns 'signal' (1 for buy, -1 for sell, 0 for neutral) and 'score' (0-100 continuous confidence).
+The DataFrame has 'open', 'high', 'low', 'close', 'volume' columns.
+
+Return ONLY the Python code snippet. No explanations.
+'''
+        
+        response = model.generate_content(f"{system_instructions}\n\nUser Request: {prompt}")
+        code = response.text
+        
+        # Extract python code block if present
+        code_match = re.search(r'```python\n(.*?)\n```', code, re.DOTALL)
+        if code_match:
+            code = code_match.group(1)
+        elif '```' in code:
+             code = code.replace('```python', '').replace('```', '').strip()
+             
+        # Name the strategy based on a timestamp
+        import time
+        strategy_name = f"ai_strategy_{int(time.time())}"
+        
+        # Save the strategy to the user's custom strategies folder
+        strategies_dir = os.path.join(os.path.dirname(__file__), 'src', 'strategies', 'custom')
+        os.makedirs(strategies_dir, exist_ok=True)
+        
+        filepath = os.path.join(strategies_dir, f"{strategy_name}.py")
+        with open(filepath, 'w') as f:
+            f.write(code)
+            
+        return jsonify({
+            'success': True, 
+            'message': 'AI Brain successfully compiled your trading logic into an executable strategy.',
+            'strategy_name': strategy_name,
+            'code': code
+        })
+        
+    except Exception as e:
+        print(f"Error generating strategy: {str(e)}")
+        return jsonify({'success': False, 'error': f"AI Generation Failed: {str(e)}"})
 
 @app.route('/api/timeframe', methods=['POST'])
 def timeframe_handler():

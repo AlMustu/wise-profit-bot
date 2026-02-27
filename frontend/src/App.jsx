@@ -9,13 +9,16 @@ import Header from './components/Header';
 import AdminDashboard from './pages/AdminDashboard';
 import CommandCenter from './pages/CommandCenter';
 import ModuleHealth from './pages/ModuleHealth';
-import MacroMonitor from './pages/MacroMonitor';
+import MacroDashboard from './pages/MacroDashboard';
 import QuantModels from './pages/QuantModels';
 import AIBrain from './pages/AIBrain';
 import TradeFeed from './pages/TradeFeed';
 import Settings from './pages/Settings';
 import BacktestEngine from './pages/BacktestEngine';
 import PricingPage from './pages/PricingPage';
+import Leaderboard from './pages/Leaderboard';
+import NewsTerminal from './pages/NewsTerminal';
+import PortfolioTracker from './pages/PortfolioTracker';
 
 function Dashboard() {
     const [activePage, setActivePage] = useState('command-center');
@@ -58,10 +61,13 @@ function Dashboard() {
         switch (activePage) {
             case 'command-center': return <CommandCenter stats={stats} />;
             case 'module-health': return <ModuleHealth />;
-            case 'macro-monitor': return <MacroMonitor />;
+            case 'macro-dashboard': return <MacroDashboard />;
+            case 'portfolio-tracker': return <PortfolioTracker />;
             case 'quant-models': return <QuantModels />;
             case 'ai-brain': return <AIBrain />;
+            case 'leaderboard': return <Leaderboard />;
             case 'trade-feed': return <TradeFeed />;
+            case 'news-terminal': return <NewsTerminal />;
             case 'settings': return <Settings />;
             case 'backtest-engine': return <BacktestEngine />;
             case 'api-management': return <Settings />;

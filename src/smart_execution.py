@@ -1,30 +1,116 @@
 """
-Smart Order Execution
-TWAP, VWAP, and Iceberg order algorithms.
+Smart Order Execution (SOR)
+Institutional Multi-Exchange Routing + TWAP/VWAP Algorithms.
 """
 import time
 import threading
+import os
+import ccxt
 from datetime import datetime, timedelta
-from typing import List
+from typing import List, Dict
 
 
 class SmartOrderExecutor:
     """
-    Institutional-grade order execution algorithms.
+    Institutional-grade Smart Order Router (SOR).
     Features:
+    - Multi-Exchange Liquidity Routing (Binance, KuCoin, Kraken)
     - TWAP (Time-Weighted Average Price)
     - VWAP (Volume-Weighted Average Price)
     - Iceberg (Hidden size)
     """
     
-    def __init__(self, exchange=None):
-        self.exchange = exchange
+    def __init__(self, primary_exchange=None):
+        self.exchange = primary_exchange # Primary fallback (ExchangeManager instance)
+        self.routing_exchanges = {}
+        
+        # Try to initialize multiple exchanges for SOR
+        self._init_sor_exchanges()
         
         # Active executions
         self.active_orders: List[dict] = []
         
         # Execution history
         self.history: List[dict] = []
+        
+    def _init_sor_exchanges(self):
+        """Initializes supplementary exchanges for liquidity aggregation."""
+        supported_dexs = ['binance', 'kucoin', 'kraken']
+        for ex_id in supported_dexs:
+            api_key = os.getenv(f"{ex_id.upper()}_API_KEY") or os.getenv("API_KEY")
+            secret_key = os.getenv(f"{ex_id.upper()}_SECRET_KEY") or os.getenv("SECRET_KEY")
+            
+            if api_key and secret_key:
+                try:
+                    ex_class = getattr(ccxt, ex_id)
+                    ex_instance = ex_class({
+                        'apiKey': api_key,
+                        'secret': secret_key,
+                        'enableRateLimit': True
+                    })
+                    self.routing_exchanges[ex_id] = ex_instance
+                    print(f"[SOR] Linked {ex_id.capitalize()} for Smart Routing.")
+                except Exception as e:
+                    print(f"[SOR] Failed to link {ex_id}: {e}")
+                    
+    def execute_sor_market_order(self, symbol: str, side: str, amount: float) -> dict:
+        """
+        Smart Order Routing: Scans all connected exchange Order Books.
+        Routes the market order to the exchange with the lowest slippage.
+        """
+        if not self.routing_exchanges:
+            # Fallback to standard execution if no multi-exchange setup
+            print(f"[SOR] No supplementary exchanges found. Routing to primary.")
+            return self.exchange.place_order(symbol, side, amount)
+            
+        best_exchange = None
+        best_price = float('inf') if side == 'buy' else 0.0
+        
+        print(f"[SOR] Scanning liquidity across {len(self.routing_exchanges)} exchanges for {amount} {symbol}...")
+        
+        for name, ex in self.routing_exchanges.items():
+            try:
+                # Fetch Level 2 Order Book
+                ob = ex.fetch_order_book(symbol, limit=20)
+                book = ob['asks'] if side == 'buy' else ob['bids']
+                
+                # Calculate True Weighted Average Price for this size (Simulated Slippage)
+                remaining = amount
+                cost = 0.0
+                
+                for price, vol in book:
+                    take = min(remaining, vol)
+                    cost += take * price
+                    remaining -= take
+                    if remaining <= 0:
+                        break
+                        
+                if remaining > 0:
+                    continue # Not enough liquidity on this exchange
+                    
+                avg_fill_price = cost / amount
+                
+                if side == 'buy' and avg_fill_price < best_price:
+                    best_price = avg_fill_price
+                    best_exchange = name
+                elif side == 'sell' and avg_fill_price > best_price:
+                    best_price = avg_fill_price
+                    best_exchange = name
+                    
+            except Exception as e:
+                continue
+                
+        if not best_exchange:
+            print("[SOR] Liquidity scan failed. Routing to primary.")
+            return self.exchange.place_order(symbol, side, amount)
+            
+        print(f"[SOR] Best price found on {best_exchange.capitalize()} @ ~${best_price:.2f}. Executing.")
+        try:
+            order = self.routing_exchanges[best_exchange].create_market_order(symbol, side, amount)
+            return order
+        except Exception as e:
+            print(f"[SOR] Execution failed on {best_exchange}: {e}. Falling back.")
+            return self.exchange.place_order(symbol, side, amount)
     
     def execute_twap(self, symbol: str, side: str, total_amount: float,
                      duration_minutes: int, num_slices: int = 10) -> dict:
@@ -60,12 +146,12 @@ class SmartOrderExecutor:
                     break
                 
                 try:
-                    order = self.exchange.exchange.create_market_order(
-                        symbol, side.lower(), slice_amount
-                    )
+                    # Use SOR to get the best price for each slice
+                    order = self.execute_sor_market_order(symbol, side.lower(), slice_amount)
                     
                     execution['filled'] += slice_amount
-                    prices.append(order.get('average', order.get('price', 0)))
+                    if order and isinstance(order, dict):
+                         prices.append(order.get('average', order.get('price', 0)))
                     
                 except Exception as e:
                     execution['errors'] = execution.get('errors', [])
@@ -132,12 +218,12 @@ class SmartOrderExecutor:
                 slice_amount = total_amount * weight
                 
                 try:
-                    order = self.exchange.exchange.create_market_order(
-                        symbol, side.lower(), slice_amount
-                    )
+                    # Use SOR to get the best price for each slice
+                    order = self.execute_sor_market_order(symbol, side.lower(), slice_amount)
                     
                     execution['filled'] += slice_amount
-                    prices.append(order.get('average', order.get('price', 0)))
+                    if order and isinstance(order, dict):
+                        prices.append(order.get('average', order.get('price', 0)))
                     
                 except Exception as e:
                     pass

@@ -6,7 +6,8 @@ import numpy as np
 import pandas as pd
 from datetime import datetime
 from typing import List, Tuple
-
+import statsmodels.api as sm
+from statsmodels.tsa.stattools import coint
 
 class PairsTrader:
     """
@@ -71,23 +72,19 @@ class PairsTrader:
     
     def _test_cointegration(self, series1: np.ndarray, series2: np.ndarray) -> bool:
         """
-        Simple cointegration test using spread stationarity.
+        True Engle-Granger Cointegration test using statsmodels.
+        Checks if the spread between two price series is stationary over time.
         """
         try:
-            # Calculate spread
-            ratio = series1 / series2
-            spread = ratio - np.mean(ratio)
+            # Perform cointegration test
+            score, pvalue, _ = coint(series1, series2)
             
-            # Check if spread mean-reverts (simplified ADF)
-            # If variance is stable, likely cointegrated
-            first_half_var = np.var(spread[:len(spread)//2])
-            second_half_var = np.var(spread[len(spread)//2:])
+            # P-value < 0.05 means we reject the null hypothesis of no cointegration.
+            # Thus, the pair IS cointegrated (spread is mean-reverting).
+            return pvalue < 0.05
             
-            variance_ratio = max(first_half_var, second_half_var) / min(first_half_var, second_half_var)
-            
-            return variance_ratio < 2  # Variance should be stable
-            
-        except:
+        except Exception as e:
+            print(f"[PAIRS] Cointegration test failed: {e}")
             return False
     
     def calculate_spread(self, symbol1: str, symbol2: str) -> dict:
@@ -154,41 +151,47 @@ class PairsTrader:
     def execute_spread_trade(self, symbol1: str, symbol2: str, 
                              direction: str, amount_usd: float) -> dict:
         """
-        Execute a spread trade.
-        direction: 'LONG_SPREAD' or 'SHORT_SPREAD'
+        Execute a market-neutral spread trade.
+        direction: 
+        'LONG_SPREAD' -> Symbol1 is undervalued (Buy S1, Sell/Short S2)
+        'SHORT_SPREAD' -> Symbol1 is overvalued (Sell/Short S1, Buy S2)
         """
         try:
-            ticker1 = self.exchange.exchange.fetch_ticker(symbol1)
-            ticker2 = self.exchange.exchange.fetch_ticker(symbol2)
+            # Must use the new Async Wrapper from ExchangeManager
+            price1 = self.exchange.get_market_price(symbol1)
+            price2 = self.exchange.get_market_price(symbol2)
             
-            price1 = ticker1['last']
-            price2 = ticker2['last']
+            if not price1 or not price2:
+                return {'error': 'Failed to fetch live prices for execution'}
             
-            # Split amount equally
+            # Split USD allocation equally between both legs
             amount1 = (amount_usd / 2) / price1
             amount2 = (amount_usd / 2) / price2
             
+            order1, order2 = None, None
+            
             if direction == 'LONG_SPREAD':
-                # Buy symbol1, sell symbol2
-                order1 = self.exchange.exchange.create_market_order(symbol1, 'buy', amount1)
-                order2 = self.exchange.exchange.create_market_order(symbol2, 'sell', amount2)
+                # Long Symbol 1, Short Symbol 2
+                print(f"[PAIRS] Executing LONG SPREAD: BUY {amount1:.4f} {symbol1} | SELL {amount2:.4f} {symbol2}")
+                order1 = self.exchange.place_order(symbol1, 'buy', amount1)
+                order2 = self.exchange.place_order(symbol2, 'sell', amount2)
                 
             elif direction == 'SHORT_SPREAD':
-                # Sell symbol1, buy symbol2
-                order1 = self.exchange.exchange.create_market_order(symbol1, 'sell', amount1)
-                order2 = self.exchange.exchange.create_market_order(symbol2, 'buy', amount2)
+                # Short Symbol 1, Long Symbol 2
+                print(f"[PAIRS] Executing SHORT SPREAD: SELL {amount1:.4f} {symbol1} | BUY {amount2:.4f} {symbol2}")
+                order1 = self.exchange.place_order(symbol1, 'sell', amount1)
+                order2 = self.exchange.place_order(symbol2, 'buy', amount2)
             
             trade = {
                 'pair': f"{symbol1}/{symbol2}",
                 'direction': direction,
                 'amount_usd': amount_usd,
-                'order1': order1.get('id'),
-                'order2': order2.get('id'),
+                'order1': order1.get('id') if order1 else None,
+                'order2': order2.get('id') if order2 else None,
                 'time': datetime.now().isoformat()
             }
             
             self.trades.append(trade)
-            
             return {'success': True, 'trade': trade}
             
         except Exception as e:

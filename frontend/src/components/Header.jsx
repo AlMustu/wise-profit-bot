@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { LogOut, User, ChevronDown, Zap } from 'lucide-react';
+import AlertDropdown from './AlertDropdown';
 
 function Header() {
     const { user, logout, isAuthenticated, getToken } = useAuth();
@@ -41,6 +42,8 @@ function Header() {
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '20px' }}>
+                <AlertDropdown />
+
                 {userTier !== 'premium' && isAuthenticated && (
                     <button
                         className="btn btn-primary"

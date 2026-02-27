@@ -10,6 +10,7 @@ import time
 import requests
 from datetime import datetime, timedelta
 
+from src.sybil_clustering import SybilClusterer
 
 class WhaleTracker:
     """
@@ -352,6 +353,21 @@ class WhaleTracker:
             whale_count += len(eth_txs)
             if eth_txs:
                 sources_used.append('Etherscan')
+
+        # Layer 4: Phase 10.2 Sybil Wallet Clustering
+        try:
+            sybil = SybilClusterer()
+            clusters = sybil.detect_sybil_clusters(symbol)
+            sybil_analysis = sybil.analyze_cluster_accumulation(clusters, symbol)
+            
+            if sybil_analysis['net_flow'] > 0:
+                outflows += sybil_analysis['net_flow'] # Outflow from exchange to wallets = Accumulation
+                sources_used.append('Sybil Graphtheory')
+            elif sybil_analysis['net_flow'] < 0:
+                inflows += abs(sybil_analysis['net_flow']) # Inflow to exchange = Dumping
+                sources_used.append('Sybil Graphtheory')
+        except Exception as e:
+            pass
 
         net_flow = inflows - outflows
 

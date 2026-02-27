@@ -8,6 +8,11 @@ function AIBrain() {
     const [predictionHistory, setPredictionHistory] = useState([]);
     const [confidence, setConfidence] = useState(0);
 
+    // AI Strategy Builder State
+    const [strategyPrompt, setStrategyPrompt] = useState('');
+    const [strategyLoading, setStrategyLoading] = useState(false);
+    const [strategyResult, setStrategyResult] = useState(null);
+
     const fetchStats = () => {
         fetch('/api/ml/stats')
             .then(res => res.json())
@@ -96,6 +101,44 @@ function AIBrain() {
                     animateValue(confidence, 82.3, 1000, setConfidence);
                 }, 500);
             });
+    };
+
+    const handleGenerateStrategy = async () => {
+        if (!strategyPrompt.trim()) return;
+        
+        setStrategyLoading(true);
+        setStrategyResult(null);
+
+        try {
+            const res = await fetch('/api/ai_brain/generate_strategy', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ prompt: strategyPrompt })
+            });
+            const data = await res.json();
+            
+            if (res.ok && data.success) {
+                setStrategyResult({
+                    type: 'success',
+                    message: data.message,
+                    strategy_name: data.strategy_name,
+                    code: data.code
+                });
+            } else {
+                setStrategyResult({
+                    type: 'error',
+                    message: data.error || 'Failed to generate strategy'
+                });
+            }
+        } catch (err) {
+            console.error("Failed to generate strategy", err);
+            setStrategyResult({
+                type: 'error',
+                message: 'Network error or LLM service unavailable.'
+            });
+        } finally {
+            setStrategyLoading(false);
+        }
     };
 
     // Radar data for model capabilities
@@ -281,6 +324,90 @@ function AIBrain() {
                             />
                         </RadarChart>
                     </ResponsiveContainer>
+                </div>
+            </div>
+
+            {/* AI Strategy Builder (NEW) */}
+            <div className="glass-card" style={{ marginBottom: '24px' }}>
+                <h3 style={{ marginBottom: '16px', fontSize: '1.2rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    ✨ Natural Language Strategy Builder
+                </h3>
+                <p style={{ color: '#a0a0c0', marginBottom: '20px', fontSize: '0.9rem' }}>
+                    Describe your trading strategy in plain text. The AI Brain will convert it into actionable Python code and deploy it to the Strategy Engine.
+                </p>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+                    <textarea 
+                        placeholder="e.g. 'Buy when the 20 EMA crosses above the 50 EMA on the 4H timeframe, but only if the RSI is below 70 and Bitcoin is in an uptrend. Set a 2% stop loss and a 5% take profit.'"
+                        value={strategyPrompt}
+                        onChange={(e) => setStrategyPrompt(e.target.value)}
+                        style={{
+                            width: '98%',
+                            minHeight: '120px',
+                            padding: '16px',
+                            background: 'rgba(0, 0, 0, 0.2)',
+                            border: '1px solid rgba(255, 255, 255, 0.1)',
+                            borderRadius: '12px',
+                            color: '#fff',
+                            fontFamily: 'inherit',
+                            fontSize: '1rem',
+                            resize: 'vertical'
+                        }}
+                    />
+                    <button 
+                        className="btn-primary"
+                        onClick={handleGenerateStrategy}
+                        disabled={strategyLoading || !strategyPrompt.trim()}
+                        style={{
+                            alignSelf: 'flex-start',
+                            padding: '12px 24px',
+                            background: 'linear-gradient(135deg, #8a2be2, #4b0082)',
+                            border: 'none',
+                            borderRadius: '8px',
+                            color: '#fff',
+                            fontWeight: '600',
+                            cursor: (strategyLoading || !strategyPrompt.trim()) ? 'not-allowed' : 'pointer',
+                            opacity: (strategyLoading || !strategyPrompt.trim()) ? 0.6 : 1
+                        }}
+                    >
+                        {strategyLoading ? '⏳ Generating Strategy...' : '⚡ Generate & Deploy Strategy'}
+                    </button>
+                    
+                    {strategyResult && (
+                        <div style={{
+                            marginTop: '16px',
+                            padding: '20px',
+                            borderRadius: '12px',
+                            background: strategyResult.type === 'error' ? 'rgba(255, 71, 87, 0.1)' : 'rgba(0, 255, 136, 0.05)',
+                            border: `1px solid ${strategyResult.type === 'error' ? 'rgba(255, 71, 87, 0.2)' : 'rgba(0, 255, 136, 0.2)'}`
+                        }}>
+                            <div style={{ 
+                                color: strategyResult.type === 'error' ? '#ff4757' : '#00ff88',
+                                fontWeight: '700',
+                                marginBottom: '12px',
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '8px'
+                            }}>
+                                {strategyResult.type === 'error' ? '❌ Generation Failed' : `✅ Success: ${strategyResult.strategy_name}`}
+                            </div>
+                            <div style={{ color: '#e0e0e0', marginBottom: '16px' }}>
+                                {strategyResult.message}
+                            </div>
+                            {strategyResult.code && (
+                                <div style={{
+                                    background: '#1a1a2e',
+                                    padding: '16px',
+                                    borderRadius: '8px',
+                                    overflowX: 'auto',
+                                    border: '1px solid rgba(255,255,255,0.05)'
+                                }}>
+                                    <pre style={{ margin: 0, fontFamily: 'JetBrains Mono', fontSize: '0.85rem', color: '#a0a0c0' }}>
+                                        <code>{strategyResult.code}</code>
+                                    </pre>
+                                </div>
+                            )}
+                        </div>
+                    )}
                 </div>
             </div>
 

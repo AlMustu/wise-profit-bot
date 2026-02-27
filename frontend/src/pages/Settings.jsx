@@ -36,6 +36,22 @@ function Settings() {
         strategy_snr: true,
         strategy_volume: true,
 
+        // --- PHASE 7 EXOTIC TOGGLES ---
+        strategy_airdrop: false,
+        strategy_memecoin: false,
+        strategy_lending: true,
+        strategy_prediction: false,
+
+        // --- PHASE 8 INTELLIGENCE TOGGLES ---
+        enable_news_aggregator: true,
+        enable_macro_dashboard: true,
+        enable_smart_alerts: true,
+
+        // --- PHASE 9 SWARM AGENT TOGGLES ---
+        enable_risk_officer: true,
+        enable_alpha_analyst: true,
+        enable_execution_agent: true,
+
         // --- WEIGHTS ---
         weight_institutional: 2.0,
         weight_astro: 1.0
@@ -320,9 +336,105 @@ function Settings() {
                         </div>
                     </div>
 
-                    <div style={{ background: 'rgba(168, 85, 247, 0.1)', border: '1px solid #a855f7', padding: '12px', borderRadius: '8px' }}>
+                    <div style={{ background: 'rgba(168, 85, 247, 0.1)', border: '1px solid #a855f7', padding: '12px', borderRadius: '8px', marginBottom: '15px' }}>
                         <strong>💡 Pro Tip:</strong> Enable "Liquidation Heatmaps" + "Funding Rate" for institutional-grade alpha.
                         Keep "Financial Astrology" disabled unless you want moon-phase weighting.
+                    </div>
+                </div>
+
+                {/* PHASE 7: EXOTIC & NICHE (ALL-IN-ONE BOT) */}
+                <div className="panel" style={{ gridColumn: 'span 2', background: 'linear-gradient(135deg, rgba(255, 107, 107, 0.05), rgba(168, 85, 247, 0.05))', border: '1px solid rgba(255, 107, 107, 0.3)' }}>
+                    <div className="panel-header">
+                        <h3 className="panel-title">🚀 Phase 7: Exotic & Niche Automation</h3>
+                        <small style={{ color: '#888' }}>The All-In-One Crypto Hub. Enable DeFi automation and exotic trading vectors.</small>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '15px' }}>
+
+                        {/* Airdrops */}
+                        <div style={{ background: '#0a0a0f', padding: '15px', borderRadius: '8px', border: '1px solid #222' }}>
+                            <div style={{ fontWeight: 'bold', marginBottom: '10px', color: '#00ff88' }}>🪂 Airdrop Farmer</div>
+                            <label className="checkbox-label" style={{ marginBottom: '8px' }}>
+                                <input type="checkbox" checked={config.strategy_airdrop} onChange={e => setConfig({ ...config, strategy_airdrop: e.target.checked })} />
+                                <span style={{ fontSize: '0.9rem' }}>Auto-farm L2 Chains (Base, ZKsync)</span>
+                            </label>
+                            <small style={{ color: '#666', fontSize: '0.75rem' }}>Automates micro-txs to qualify for token airdrops.</small>
+                        </div>
+
+                        {/* Memecoins */}
+                        <div style={{ background: '#0a0a0f', padding: '15px', borderRadius: '8px', border: '1px solid #222' }}>
+                            <div style={{ fontWeight: 'bold', marginBottom: '10px', color: '#ffcc00' }}>🐕 Memecoin Sniper</div>
+                            <label className="checkbox-label" style={{ marginBottom: '8px' }}>
+                                <input type="checkbox" checked={config.strategy_memecoin} onChange={e => setConfig({ ...config, strategy_memecoin: e.target.checked })} />
+                                <span style={{ fontSize: '0.9rem' }}>Snipe new DEX pairs</span>
+                            </label>
+                            <small style={{ color: '#666', fontSize: '0.75rem' }}>Scans Birdeye/Raydium for viral micro-caps.</small>
+                        </div>
+
+                        {/* Lending */}
+                        <div style={{ background: '#0a0a0f', padding: '15px', borderRadius: '8px', border: '1px solid #222' }}>
+                            <div style={{ fontWeight: 'bold', marginBottom: '10px', color: '#00d4ff' }}>🏦 Lending APY Optimizer</div>
+                            <label className="checkbox-label" style={{ marginBottom: '8px' }}>
+                                <input type="checkbox" checked={config.strategy_lending} onChange={e => setConfig({ ...config, strategy_lending: e.target.checked })} />
+                                <span style={{ fontSize: '0.9rem' }}>Auto-rotate idle cash</span>
+                            </label>
+                            <small style={{ color: '#666', fontSize: '0.75rem' }}>Deploys unused capital to Aave/Compound.</small>
+                        </div>
+
+                        {/* Prediction Markets */}
+                        <div style={{ background: '#0a0a0f', padding: '15px', borderRadius: '8px', border: '1px solid #222' }}>
+                            <div style={{ fontWeight: 'bold', marginBottom: '10px', color: '#ff6b6b' }}>🔮 Prediction Hedging</div>
+                            <label className="checkbox-label" style={{ marginBottom: '8px' }}>
+                                <input type="checkbox" checked={config.strategy_prediction} onChange={e => setConfig({ ...config, strategy_prediction: e.target.checked })} />
+                                <span style={{ fontSize: '0.9rem' }}>Polymarket API link</span>
+                            </label>
+                            <small style={{ color: '#666', fontSize: '0.75rem' }}>Buys macro prediction shares to hedge risk.</small>
+                        </div>
+
+                    </div>
+                </div>
+
+                {/* PHASE 8 & 9: INTELLIGENCE & SWARM AGENTS */}
+                <div className="panel" style={{ gridColumn: 'span 2', background: 'linear-gradient(135deg, rgba(0, 212, 255, 0.05), rgba(0, 255, 136, 0.05))', border: '1px solid rgba(0, 212, 255, 0.3)' }}>
+                    <div className="panel-header">
+                        <h3 className="panel-title">🧠 Phase 8 & 9: The Ultimate All-In-One AI Swarm</h3>
+                        <small style={{ color: '#888' }}>Control the autonomous Neural Agents, Macro Intelligence, and Breaking News Feeds.</small>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '15px' }}>
+
+                        {/* Phase 8 */}
+                        <div style={{ background: '#0a0a0f', padding: '15px', borderRadius: '8px', border: '1px solid #222' }}>
+                            <div style={{ fontWeight: 'bold', marginBottom: '10px', color: '#00d4ff' }}>📰 Phase 8: Intelligence Hub</div>
+                            <label className="checkbox-label" style={{ marginBottom: '8px' }}>
+                                <input type="checkbox" checked={config.enable_news_aggregator} onChange={e => setConfig({ ...config, enable_news_aggregator: e.target.checked })} />
+                                <span style={{ fontSize: '0.9rem' }}>Breaking News & YFinance Feeds</span>
+                            </label>
+                            <label className="checkbox-label" style={{ marginBottom: '8px' }}>
+                                <input type="checkbox" checked={config.enable_macro_dashboard} onChange={e => setConfig({ ...config, enable_macro_dashboard: e.target.checked })} />
+                                <span style={{ fontSize: '0.9rem' }}>Macro & On-Chain Monitor (DXY, ETFs)</span>
+                            </label>
+                            <label className="checkbox-label" style={{ marginBottom: '8px' }}>
+                                <input type="checkbox" checked={config.enable_smart_alerts} onChange={e => setConfig({ ...config, enable_smart_alerts: e.target.checked })} />
+                                <span style={{ fontSize: '0.9rem' }}>Smart Push Alerts (Telegram/Web)</span>
+                            </label>
+                        </div>
+
+                        {/* Phase 9 */}
+                        <div style={{ background: '#0a0a0f', padding: '15px', borderRadius: '8px', border: '1px solid #222' }}>
+                            <div style={{ fontWeight: 'bold', marginBottom: '10px', color: '#a855f7' }}>🤖 Phase 9: Swarm Agents</div>
+                            <label className="checkbox-label" style={{ marginBottom: '8px' }}>
+                                <input type="checkbox" checked={config.enable_risk_officer} onChange={e => setConfig({ ...config, enable_risk_officer: e.target.checked })} />
+                                <span style={{ fontSize: '0.9rem' }}>Risk Officer Asset Protector (CRO)</span>
+                            </label>
+                            <label className="checkbox-label" style={{ marginBottom: '8px' }}>
+                                <input type="checkbox" checked={config.enable_alpha_analyst} onChange={e => setConfig({ ...config, enable_alpha_analyst: e.target.checked })} />
+                                <span style={{ fontSize: '0.9rem' }}>Alpha Analyst Researcher (Self-Evolving AI)</span>
+                            </label>
+                            <label className="checkbox-label" style={{ marginBottom: '8px' }}>
+                                <input type="checkbox" checked={config.enable_execution_agent} onChange={e => setConfig({ ...config, enable_execution_agent: e.target.checked })} />
+                                <span style={{ fontSize: '0.9rem' }}>Execution Agent (Smart Order Routing/Icebergs)</span>
+                            </label>
+                        </div>
+
                     </div>
                 </div>
 

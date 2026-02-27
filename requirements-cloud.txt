@@ -53,10 +53,13 @@ ephem>=4.1.0
 python-telegram-bot>=20.0
 python-binance>=1.0.19
 
+# ============ Phase 10: God Mode ============
+web3>=7.0.0
+networkx>=3.0
+
 # ============ EXCLUDED for Cloud ============
 # torch — Too heavy (~2GB)
 # transformers — Requires torch
-# web3 — Not needed for CEX trading
 # pywin32 — Windows only
 # pyttsx3 — Windows voice (no speakers in cloud)
 # pynput — Keyboard listener (no keyboard in cloud)

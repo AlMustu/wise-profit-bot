@@ -1,7 +1,10 @@
+import ccxt.pro as ccxtpro
 import ccxt
 import pandas as pd
 import time
 import os
+import asyncio
+import threading
 from src.config import EXCHANGES, API_KEY, SECRET_KEY, DRY_RUN_MODE
 
 class ExchangeManager:
@@ -11,7 +14,8 @@ class ExchangeManager:
         self.exchange_id = exchange_id or self.settings.get("EXCHANGE_ID", "binance")
         
         try:
-            exchange_class = getattr(ccxt, self.exchange_id)
+            # Use ccxt.pro for WebSocket support
+            exchange_class = getattr(ccxtpro, self.exchange_id)
             exchange_params = {
                 'enableRateLimit': True,
                 'timeout': 30000,
@@ -47,15 +51,27 @@ class ExchangeManager:
                 self.exchange.set_sandbox_mode(True)
                 print(f"[Exchange] Sandbox/testnet mode enabled for {self.exchange_id}")
                 
-        except AttributeError:
-            raise ValueError(f"Exchange {self.exchange_id} not supported by ccxt")
         except Exception as e:
             print(f"[Exchange] Init warning (will retry on first API call): {e}")
             # Still create a basic exchange object so the bot can start
-            exchange_class = getattr(ccxt, self.exchange_id)
+            exchange_class = getattr(ccxtpro, self.exchange_id)
             self.exchange = exchange_class({'enableRateLimit': True})
         
         self.ws_manager = None  # WebSocket Manager for real-time prices
+        
+        # Start a dedicated event loop in a background thread for CCXT Pro async calls
+        self.loop = asyncio.new_event_loop()
+        self.thread = threading.Thread(target=self._start_background_loop, args=(self.loop,), daemon=True)
+        self.thread.start()
+
+    def _start_background_loop(self, loop):
+        asyncio.set_event_loop(loop)
+        loop.run_forever()
+
+    def _run_async(self, coroutine):
+        """Helper to run async ccxt.pro functions synchronously from the main thread"""
+        future = asyncio.run_coroutine_threadsafe(coroutine, self.loop)
+        return future.result()
 
     def reconnect(self):
         """
@@ -67,7 +83,7 @@ class ExchangeManager:
 
     def fetch_ohlcv(self, symbol, timeframe='1h', limit=100):
         try:
-            ohlcv = self.exchange.fetch_ohlcv(symbol, timeframe, limit=limit)
+            ohlcv = self._run_async(self.exchange.fetch_ohlcv(symbol, timeframe, limit=limit))
             df = pd.DataFrame(ohlcv, columns=['timestamp', 'open', 'high', 'low', 'close', 'volume'])
             df['timestamp'] = pd.to_datetime(df['timestamp'], unit='ms')
             return df
@@ -90,9 +106,9 @@ class ExchangeManager:
         if self.ws_manager and self.ws_manager.get_price(symbol):
             return self.ws_manager.get_price(symbol)
 
-        # 2. Fallback to REST API (Slow)
+        # 2. Fallback to REST API / Watch Ticker
         try:
-            ticker = self.exchange.fetch_ticker(symbol)
+            ticker = self._run_async(self.exchange.fetch_ticker(symbol))
             return ticker['last']
         except Exception as e:
             if "Ed25519" in str(e):
@@ -113,9 +129,9 @@ class ExchangeManager:
         # Real Order Execution
         try:
             if order_type == 'market':
-                return self.exchange.create_market_order(symbol, side, amount)
+                return self._run_async(self.exchange.create_market_order(symbol, side, amount))
             elif order_type == 'limit':
-                return self.exchange.create_limit_order(symbol, side, amount, price)
+                return self._run_async(self.exchange.create_limit_order(symbol, side, amount, price))
         except Exception as e:
             print(f"Error placing order for {symbol}: {e}")
             return None
@@ -143,7 +159,7 @@ class ExchangeManager:
             import time
             
             # Get current order book to find best price
-            order_book = self.exchange.fetch_order_book(symbol, limit=5)
+            order_book = self._run_async(self.exchange.fetch_order_book(symbol, limit=5))
             
             if side == 'buy':
                 # Place limit at best bid (top of buy orders)
@@ -154,13 +170,13 @@ class ExchangeManager:
             
             if not limit_price:
                 print(f"[LIMIT ORDER] No order book data, falling back to market order")
-                return self.exchange.create_market_order(symbol, side, amount)
+                return self._run_async(self.exchange.create_market_order(symbol, side, amount))
             
             print(f"[LIMIT ORDER] Placing {side.upper()} {amount:.6f} {symbol} at ${limit_price:.6f}")
-            order = self.exchange.create_limit_order(symbol, side, amount, limit_price)
+            order = self._run_async(self.exchange.create_limit_order(symbol, side, amount, limit_price))
             
             if not order:
-                return self.exchange.create_market_order(symbol, side, amount)
+                return self._run_async(self.exchange.create_market_order(symbol, side, amount))
             
             order_id = order['id']
             
@@ -172,7 +188,7 @@ class ExchangeManager:
                 elapsed += check_interval
                 
                 try:
-                    order_status = self.exchange.fetch_order(order_id, symbol)
+                    order_status = self._run_async(self.exchange.fetch_order(order_id, symbol))
                     if order_status['status'] == 'closed':
                         print(f"[LIMIT ORDER] ✅ Filled at ${order_status.get('average', limit_price):.6f}")
                         return order_status
@@ -184,17 +200,17 @@ class ExchangeManager:
             
             # Timeout: Cancel limit and place market order
             try:
-                self.exchange.cancel_order(order_id, symbol)
+                self._run_async(self.exchange.cancel_order(order_id, symbol))
                 print(f"[LIMIT ORDER] ⏰ Timeout ({timeout_seconds}s). Cancelled limit, placing market order...")
             except Exception as e:
                 print(f"[LIMIT ORDER] Cancel error: {e}")
             
-            return self.exchange.create_market_order(symbol, side, amount)
+            return self._run_async(self.exchange.create_market_order(symbol, side, amount))
             
         except Exception as e:
             print(f"[LIMIT ORDER] Error: {e}. Falling back to market order.")
             try:
-                return self.exchange.create_market_order(symbol, side, amount)
+                return self._run_async(self.exchange.create_market_order(symbol, side, amount))
             except Exception as me:
                 print(f"[MARKET ORDER FALLBACK] Error: {me}")
                 return None
@@ -228,7 +244,7 @@ class ExchangeManager:
         Fetches account balance.
         """
         try:
-            return self.exchange.fetch_balance()
+            return self._run_async(self.exchange.fetch_balance())
         except Exception as e:
             print(f"Error fetching balance: {e}")
             return None
@@ -258,21 +274,21 @@ class ExchangeManager:
                     'stopLimitPrice': self.exchange.price_to_precision(symbol, sl_price), # SL Limit
                     'stopLimitTimeInForce': 'GTC'
                 }
-                return self.exchange.private_post_order_oco(params)
+                return self._run_async(self.exchange.private_post_order_oco(params))
             else:
                 # Generic fallback for other exchanges (KuCoin etc might not support this specific call)
                 print(f"OCO not explicitly implemented for {self.exchange_id}, trying generic...")
-                return self.exchange.create_order(symbol, 'oco', 'limit', amount, tp_price, params={
+                return self._run_async(self.exchange.create_order(symbol, 'oco', 'limit', amount, tp_price, params={
                     'stopPrice': sl_price,
                     'stopLimitPrice': sl_price,
-                })
+                }))
 
         except Exception as e:
             print(f"Error placing OCO for {symbol}: {e}")
             # Fallback: Just place a Stop Loss (Safety First)
             try:
                 print("Fallback: Placing standard Stop Loss Limit...")
-                return self.exchange.create_order(symbol, 'stop_loss_limit', 'sell', amount, sl_price, params={'stopPrice': sl_price})
+                return self._run_async(self.exchange.create_order(symbol, 'stop_loss_limit', 'sell', amount, sl_price, params={'stopPrice': sl_price}))
             except Exception as inner_e:
                 print(f"Critial: Failed to place fallback SL: {inner_e}")
                 return None
@@ -281,7 +297,7 @@ class ExchangeManager:
         """Fetches currently open limit/stop orders."""
         try:
             if not self.exchange.apiKey: return []
-            return self.exchange.fetch_open_orders(symbol)
+            return self._run_async(self.exchange.fetch_open_orders(symbol))
         except Exception as e:
             print(f"Error fetching open orders: {e}")
             return []
@@ -297,10 +313,10 @@ class ExchangeManager:
             print(f"[Exchange] Scanning for {quote} pairs (limit={limit}, price={min_price}-{max_price})")
             
             # 1. Load markets
-            self.exchange.load_markets()
+            self._run_async(self.exchange.load_markets())
             
             # 2. Get 24h tickers
-            tickers = self.exchange.fetch_tickers()
+            tickers = self._run_async(self.exchange.fetch_tickers())
             
             # 3. Filter and Sort
             valid_pairs = []
